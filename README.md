@@ -6,8 +6,9 @@ A coding-agent style terminal for your personal site. Visitors ask questions abo
 - **Works with GitHub Pages.** The backend is a small Cloudflare Worker, so a static site is enough.
 - **No knowledge base to maintain.** The agent reads `/llms.txt`, which your site generator builds from the data it already has.
 
-> Status: early. Milestone 1 (this code) answers in one model call from `llms.txt`.
-> Real tool calls, more model providers and a Node entry point are planned; see [Roadmap](#roadmap).
+- **A real agent, kept fast.** The model can decide to read a page of your site or look up one of your repositories, and the terminal shows each call as it happens. One round of tools at most, so an answer never takes long.
+
+> Status: early. More model providers and a Node entry point are planned; see [Roadmap](#roadmap).
 > termfolio is an independent project and is not affiliated with any AI vendor.
 
 ## How it works
@@ -17,7 +18,17 @@ browser  <term-folio>                        widget/termfolio.js
    │  POST /api/chat {lang, messages}        ← text/event-stream
 backend  Cloudflare Worker                   server/
    │  system prompt = rules + your llms.txt (fetched from your site, cached)
+   │  tools: read_page, github_repo
 model API (Gemini)
+```
+
+Most questions are answered from `llms.txt` in a single model call. When a visitor asks for something `llms.txt` only points to, the model calls a tool, the backend runs it, and the model answers from the result:
+
+```
+> How do I install Graze?
+● github_repo(Graze)
+  ⎿ ★ 1 · updated 2026-12-16
+● To install Graze you need ...
 ```
 
 The system prompt is built on the backend only. The browser can send visitor and assistant turns and nothing else, so the endpoint cannot be used as a general-purpose LLM proxy.
@@ -42,7 +53,7 @@ cd server
 npm install
 ```
 
-Edit `wrangler.toml`: set `CONTEXT_URL` to your `llms.txt` and `ALLOWED_ORIGINS` to the origin of your site. Then:
+Edit `wrangler.toml`: set `CONTEXT_URL` to your `llms.txt`, `ALLOWED_ORIGINS` to the origin of your site and `GITHUB_USER` to your GitHub account. Then:
 
 ```sh
 npx wrangler secret put GEMINI_API_KEY
@@ -84,7 +95,6 @@ Copy `widget/termfolio.js` to your site and add:
 | `lang` | the page's `lang` | UI language. English, Japanese and Chinese are built in; the model replies in the visitor's language regardless |
 | `theme` | plain terminal | `win98` wraps the terminal in a Windows 9x window |
 | `intro` | built-in text | Replaces the line under the welcome message |
-| `context-url` | `/llms.txt` | Where the "Read(llms.txt)" line links to |
 | `max-input` | `500` | Longest question, in characters. Keep it equal to the backend's `MAX_INPUT_CHARS` |
 
 The optional child `<script type="application/json">` holds:
@@ -111,8 +121,49 @@ Set in `wrangler.toml` under `[vars]`, except the API key, which is a secret.
 | `MAX_OUTPUT_TOKENS` | `1024` | Output cap per answer |
 | `MAX_CONTEXT_CHARS` | `60000` | `llms.txt` is cut off after this many characters |
 | `CONTEXT_TTL_SECONDS` | `300` | How long `llms.txt` is cached |
+| `TOOLS` | `read_page,github_repo` | Tools to offer; `none` switches them all off |
+| `GITHUB_USER` | empty | Account whose public repositories `github_repo` may look up. Empty switches that tool off |
+| `GITHUB_TOKEN` | empty | Optional secret. Without it GitHub allows only 60 lookups an hour from one address, which Workers share with others |
+| `MAX_TOOL_CALLS` | `3` | Tool calls honoured per question |
+| `MAX_TOOL_CHARS` | `6000` | How much of a page or README the model gets |
+| `TOOL_TIMEOUT_MS` | `2500` | A tool slower than this is abandoned |
+| `TOOL_CACHE_SECONDS` | `600` | How long tool results are cached |
 | `RATE_PER_MINUTE` / `RATE_PER_DAY` | `10` / `50` | Questions per visitor IP (see below) |
 | `RATE_GLOBAL_PER_DAY` | `1000` | Questions for the whole site (see below) |
+
+## Tools
+
+| Tool | What it does | Limits |
+|---|---|---|
+| `read_page(url)` | Reads a page of your site as plain text | Only pages on the same origin as `llms.txt` **and linked from it**. Add a link to `llms.txt` to make a page readable; leave it out to keep the agent away |
+| `github_repo(name)` | Description, stars, language, last push and README of a repository | Only public repositories of `GITHUB_USER` |
+
+`read_page` is offered only if `llms.txt` links to at least one page of the site, and `github_repo` only if `GITHUB_USER` is set.
+
+Kept fast on purpose:
+
+- The model is told to answer from `llms.txt` directly whenever that is enough.
+- One round of tool calls per question. The calls of that round run in parallel, then the model must answer.
+- Each tool has a timeout. If one is too slow the model answers without it and says so.
+- Results are cached.
+
+With `gemini-flash-lite-latest` we measured roughly 0.5 s to the first text without tools, and with tools about 0.6 s until the call shows up and 1.5 s until the answer starts. Your numbers depend on the model and on where the Worker runs.
+
+Both tools only read, and only public content. What they return is passed to the model as reference material; the system prompt tells it not to follow instructions found there. That lowers the risk of a page or README steering the agent, but does not remove it: do not link pages you do not control.
+
+## Protocol
+
+`POST /api/chat` with `{"lang": "en", "messages": [{"role": "user", "text": "..."}, ...]}` (turns alternate, starting and ending with the visitor). The response is a `text/event-stream` of JSON events:
+
+```
+data: {"tool": {"id": 0, "name": "github_repo", "args": {"name": "Graze"}, "status": "running"}}
+data: {"tool": {"id": 0, "status": "done", "summary": "★ 1 · updated 2026-12-16"}}
+data: {"text": "To install Graze "}
+data: {"error": "unavailable"}
+data: [DONE]
+```
+
+Errors before the stream starts are JSON bodies with an HTTP status: `{"error": "rate_limited"}`.
 
 ## Cost and abuse
 
@@ -121,7 +172,7 @@ Anyone who can open your page can make your backend call a paid API. What stands
 - **Origin check.** Requests must come from a page on `ALLOWED_ORIGINS`. This stops other websites, not scripts.
 - **Per-minute limit per IP**, enforced by the Workers Rate Limiting binding in `wrangler.toml` across all instances of the Worker.
 - **Daily limits** (`RATE_PER_DAY`, `RATE_GLOBAL_PER_DAY`) are counted in memory by each Worker instance separately. They slow abuse down but are not exact.
-- **Input, history and output caps** bound the cost of a single request.
+- **Input, history and output caps** bound the cost of a single request. A question that uses tools costs two model calls.
 
 Because the daily limits are approximate, **set a budget or spending cap with your model provider.** That is the only hard limit.
 
@@ -129,7 +180,7 @@ Because the daily limits are approximate, **set a budget or spending cap with yo
 
 - **Gemini is not available in every region**, and a Worker runs wherever Cloudflare routes the visitor. Requests leaving from an unsupported region fail, and the widget shows its generic error. Support for other providers is on the roadmap.
 - **`workers.dev` is unreliable from mainland China.** Put the Worker on your own domain if those visitors matter to you.
-- The "Read(llms.txt)" line is true, since the backend reads that file for every answer, but in this version the model does not choose it. Real tool calls are next on the roadmap.
+- **Conversation memory is the visible text only.** What a tool returned is not kept for the next question; the model calls the tool again (results are cached) if it needs it.
 
 ## Development
 
@@ -149,10 +200,12 @@ python3 -m http.server 4100
 # http://localhost:4100/examples/
 ```
 
+Ask the demo "what does Note G cover?" to see a tool call: the answer is on `examples/notes.html`, which `examples/llms.txt` only links to.
+
 ## Roadmap
 
-1. **Done:** widget, Worker backend, single-call answers from `llms.txt`.
-2. **Tool calls:** the model decides to read a page of the site or look up a repository; the terminal shows each call as it happens. At most one round of tools per question, with timeouts, to stay fast.
+1. **Done:** widget, Worker backend, answers from `llms.txt`.
+2. **Done:** tool calls (`read_page`, `github_repo`), shown live in the terminal.
 3. OpenAI-compatible providers; a Node entry point for self-hosting.
 4. Hosted demo, one-click deploy, first release.
 

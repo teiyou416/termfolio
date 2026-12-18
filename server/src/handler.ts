@@ -1,13 +1,16 @@
+import { type AgentEvent, runAgent } from "./agent.ts";
 import type { Config } from "./config.ts";
 import type { ContextSource } from "./context.ts";
 import type { Limiter } from "./limiter.ts";
 import { systemPrompt } from "./prompt.ts";
 import { type ChatMessage, type Provider, UpstreamError } from "./provider.ts";
 import { sseEvent } from "./sse.ts";
+import type { Toolbox } from "./tools.ts";
 
 export interface Deps {
   provider: Provider;
   context: ContextSource;
+  toolbox: Toolbox;
   limiter: Limiter;
   now: () => number;
   log: (line: string) => void;
@@ -108,18 +111,22 @@ export function createHandler(config: Config, deps: Deps) {
 
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
-    const answer = deps
-      .provider({
-        system: systemPrompt(siteText, chat.lang, new Date(deps.now()).toISOString().slice(0, 10)),
-        messages: chat.messages,
-        maxOutputTokens: config.maxOutputTokens,
-        signal: abort.signal,
-      })
-      [Symbol.asyncIterator]();
+    const tools = deps.toolbox.forSite(siteText);
+    const today = new Date(deps.now()).toISOString().slice(0, 10);
+    const answer = runAgent({
+      provider: deps.provider,
+      system: systemPrompt(siteText, chat.lang, today, tools.map((tool) => tool.spec.name)),
+      messages: chat.messages,
+      tools,
+      maxOutputTokens: config.maxOutputTokens,
+      maxToolCalls: config.maxToolCalls,
+      toolTimeoutMs: config.toolTimeoutMs,
+      signal: abort.signal,
+    });
 
     // Wait for the first piece before committing to a 200, so that a model API
     // failure still reaches the browser as a proper error status.
-    let first: IteratorResult<string>;
+    let first: IteratorResult<AgentEvent>;
     try {
       first = await answer.next();
     } catch (error) {
@@ -131,21 +138,33 @@ export function createHandler(config: Config, deps: Deps) {
 
     let chars = 0;
     let cancelled = false;
+    const used: string[] = [];
+    const summary = () => `chars=${chars}${used.length > 0 ? ` tools=${used.join(",")}` : ""}`;
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         try {
           for (let step = first; !step.done; step = await answer.next()) {
-            chars += [...step.value].length;
-            controller.enqueue(sseEvent({ text: step.value }));
+            const event = step.value;
+            if (event.type === "text") {
+              chars += [...event.text].length;
+              controller.enqueue(sseEvent({ text: event.text }));
+            } else if (event.type === "tool_start") {
+              used.push(event.name);
+              controller.enqueue(sseEvent({ tool: { id: event.id, name: event.name, args: event.args, status: "running" } }));
+            } else {
+              controller.enqueue(
+                sseEvent({ tool: { id: event.id, status: event.ok ? "done" : "error", summary: event.summary } }),
+              );
+            }
           }
           if (chars === 0) {
             // Nothing came back, e.g. the reply was blocked by a safety filter.
             controller.enqueue(sseEvent({ error: "empty" satisfies ErrorCode }));
           }
-          deps.log(`ip=${clientIP} result=${chars === 0 ? "empty" : "ok"} chars=${chars}`);
+          deps.log(`ip=${clientIP} result=${chars === 0 ? "empty" : "ok"} ${summary()}`);
         } catch (error) {
           if (cancelled) return;
-          deps.log(`ip=${clientIP} result=stream_error chars=${chars} error=${String(error).slice(0, 300)}`);
+          deps.log(`ip=${clientIP} result=stream_error ${summary()} error=${String(error).slice(0, 300)}`);
           controller.enqueue(sseEvent({ error: "unavailable" satisfies ErrorCode }));
         } finally {
           clearTimeout(timeout);
@@ -159,7 +178,7 @@ export function createHandler(config: Config, deps: Deps) {
       cancel() {
         cancelled = true;
         abort.abort();
-        deps.log(`ip=${clientIP} result=aborted chars=${chars}`);
+        deps.log(`ip=${clientIP} result=aborted ${summary()}`);
       },
     });
 

@@ -5,6 +5,7 @@ import { createContextSource } from "../src/context.ts";
 import { geminiProvider } from "../src/gemini.ts";
 import { createHandler } from "../src/handler.ts";
 import { MemoryLimiter } from "../src/limiter.ts";
+import { createToolbox } from "../src/tools.ts";
 
 const ORIGIN = "https://example.test";
 
@@ -33,15 +34,28 @@ const helloWorld = () =>
     { candidates: [{ content: { parts: [{ text: "world" }] } }] },
   );
 
-/** A handler wired to fake HTTP: the site's llms.txt and the Gemini API. */
-function setup(gemini: () => Response | Promise<Response> = helloWorld, config = testConfig()) {
+interface Site {
+  /** Text of llms.txt. */
+  context?: string;
+  /** Other URLs the fake network answers, e.g. pages of the site. */
+  pages?: Record<string, (init?: RequestInit) => Response | Promise<Response>>;
+}
+
+/** A handler wired to fake HTTP: the site's llms.txt and pages, and the Gemini API. */
+function setup(
+  gemini: (call: number) => Response | Promise<Response> = helloWorld,
+  config = testConfig(),
+  site: Site = {},
+) {
   const calls: { url: string; body: any; headers: Headers }[] = [];
   const logs: string[] = [];
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url === config.contextURL) return new Response("OWNER FACTS");
+    if (url === config.contextURL) return new Response(site.context ?? "OWNER FACTS");
+    if (site.pages?.[url]) return site.pages[url](init);
+    if (!url.startsWith(config.baseURL)) return new Response("not found", { status: 404 });
     calls.push({ url, body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
-    return gemini();
+    return gemini(calls.length - 1);
   }) as typeof fetch;
   const handle = createHandler(config, {
     provider: geminiProvider({ apiKey: config.apiKey, model: config.model, baseURL: config.baseURL, fetch: fakeFetch }),
@@ -49,6 +63,16 @@ function setup(gemini: () => Response | Promise<Response> = helloWorld, config =
       url: config.contextURL,
       ttlSeconds: 300,
       maxChars: config.maxContextChars,
+      fetch: fakeFetch,
+      now: Date.now,
+    }),
+    toolbox: createToolbox({
+      contextURL: config.contextURL,
+      githubUser: config.githubUser,
+      githubToken: "",
+      enabled: config.tools,
+      maxChars: config.maxToolChars,
+      cacheSeconds: 600,
       fetch: fakeFetch,
       now: Date.now,
     }),
@@ -98,6 +122,7 @@ test("streams the answer and builds the prompt on the server", async () => {
   assert.match(system, /OWNER FACTS/);
   assert.match(system, /language with code "ja"/);
   assert.match(system, /Today's date is 2026-12-18/);
+  assert.equal(call.body.tools, undefined, "no tools without linked pages or a GitHub account");
   assert.deepEqual(
     call.body.contents.map((content: any) => [content.role, content.parts[0].text]),
     [
@@ -164,4 +189,89 @@ test("refuses to start without the required settings", () => {
     assert.match(error.message, /CONTEXT_URL, ALLOWED_ORIGINS/);
     return true;
   });
+});
+
+const POST_URL = "https://site.test/blog/first-post/";
+const SITE_WITH_BLOG: Site = {
+  context: `OWNER FACTS\n\n## Blog\n- [First post](${POST_URL}): about tea`,
+  pages: {
+    [POST_URL]: () =>
+      new Response(
+        "<html><head><title>First post</title></head><body><nav>menu</nav><main><h1>Tea</h1><p>I like <b>oolong</b> &amp; sencha.</p><script>track()</script></main></body></html>",
+        { headers: { "Content-Type": "text/html" } },
+      ),
+  },
+};
+
+/** A model that first asks to read `url`, then answers. */
+const readThenAnswer = (url: string) => (call: number) =>
+  call === 0
+    ? sse({
+        candidates: [
+          { content: { parts: [{ functionCall: { name: "read_page", args: { url } }, thoughtSignature: "sig-1" }] } },
+        ],
+      })
+    : sse({ candidates: [{ content: { parts: [{ text: "It is about tea." }] } }] });
+
+async function events(response: Response): Promise<any[]> {
+  return (await response.text())
+    .split("\n\n")
+    .filter((line) => line.startsWith("data: {"))
+    .map((line) => JSON.parse(line.slice(6)));
+}
+
+test("runs one round of tool calls and shows it to the visitor", async () => {
+  const { post, calls, logs } = setup(readThenAnswer(POST_URL), testConfig(), SITE_WITH_BLOG);
+  const response = await post(ask("about the post?"));
+
+  assert.deepEqual(await events(response), [
+    { tool: { id: 0, name: "read_page", args: { url: POST_URL }, status: "running" } },
+    { tool: { id: 0, status: "done", summary: "First post · 27 chars" } },
+    { text: "It is about tea." },
+  ]);
+  assert.match(logs.join("\n"), /result=ok chars=16 tools=read_page/);
+
+  assert.equal(calls.length, 2);
+  const [first, second] = calls.map((call) => call.body);
+  assert.equal(first.tools[0].functionDeclarations[0].name, "read_page");
+  assert.equal(first.toolConfig.functionCallingConfig.mode, "AUTO");
+  assert.match(first.systemInstruction.parts[0].text, /Tools \(read_page\)/);
+
+  // The second call replays the model's turn untouched and forbids more calls.
+  assert.equal(second.toolConfig.functionCallingConfig.mode, "NONE");
+  assert.deepEqual(second.contents.slice(1), [
+    { role: "model", parts: [{ functionCall: { name: "read_page", args: { url: POST_URL } }, thoughtSignature: "sig-1" }] },
+    {
+      role: "user",
+      parts: [
+        {
+          functionResponse: {
+            name: "read_page",
+            response: { content: "Title: First post\n\nTea\nI like oolong & sencha." },
+          },
+        },
+      ],
+    },
+  ]);
+});
+
+test("refuses pages that llms.txt does not link to", async () => {
+  const { post, calls } = setup(readThenAnswer("https://site.test/private/"), testConfig(), SITE_WITH_BLOG);
+  const [, end] = await events(await post(ask("the private page?")));
+  assert.deepEqual(end, { tool: { id: 0, status: "error", summary: "that page is not listed in SITE CONTENT" } });
+  assert.match(calls[1].body.contents[2].parts[0].functionResponse.response.content, /^Error: that page is not listed/);
+});
+
+test("gives up on a slow tool and still answers", async () => {
+  const site: Site = {
+    ...SITE_WITH_BLOG,
+    pages: {
+      [POST_URL]: (init) =>
+        new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))),
+    },
+  };
+  const { post } = setup(readThenAnswer(POST_URL), testConfig({ toolTimeoutMs: 20 }), site);
+  const [, end, text] = await events(await post(ask("about the post?")));
+  assert.deepEqual(end, { tool: { id: 0, status: "error", summary: "timed out" } });
+  assert.deepEqual(text, { text: "It is about tea." });
 });

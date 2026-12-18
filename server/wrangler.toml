@@ -9,6 +9,8 @@ CONTEXT_URL = "https://example.github.io/llms.txt"
 # Origins of the pages that embed the widget, comma separated, without a trailing slash.
 ALLOWED_ORIGINS = "https://example.github.io"
 MODEL = "gemini-flash-lite-latest"
+# Your GitHub account: lets the agent look up your public repositories. Remove to switch that tool off.
+GITHUB_USER = "example"
 
 # Questions per visitor IP per minute, counted across all instances of the Worker.
 [[ratelimits]]

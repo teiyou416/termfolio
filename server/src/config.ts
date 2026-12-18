@@ -12,6 +12,15 @@ export interface Config {
   maxOutputTokens: number;
   maxContextChars: number;
   contextTTLSeconds: number;
+  /** Tool names to offer. A tool that lacks its own settings is left out anyway. */
+  tools: Set<string>;
+  /** GitHub account for the github_repo tool; empty disables it. */
+  githubUser: string;
+  githubToken: string;
+  maxToolCalls: number;
+  maxToolChars: number;
+  toolTimeoutMs: number;
+  toolCacheSeconds: number;
   ratePerMinute: number;
   ratePerDay: number;
   rateGlobalPerDay: number;
@@ -48,6 +57,18 @@ export function loadConfig(env: Env): Config {
     maxOutputTokens: positiveInt(env, "MAX_OUTPUT_TOKENS", 1024),
     maxContextChars: positiveInt(env, "MAX_CONTEXT_CHARS", 60_000),
     contextTTLSeconds: positiveInt(env, "CONTEXT_TTL_SECONDS", 300),
+    tools: new Set(
+      text(env, "TOOLS", "read_page,github_repo")
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "" && name !== "none"),
+    ),
+    githubUser: text(env, "GITHUB_USER"),
+    githubToken: text(env, "GITHUB_TOKEN"),
+    maxToolCalls: positiveInt(env, "MAX_TOOL_CALLS", 3),
+    maxToolChars: positiveInt(env, "MAX_TOOL_CHARS", 6000),
+    toolTimeoutMs: positiveInt(env, "TOOL_TIMEOUT_MS", 2500),
+    toolCacheSeconds: positiveInt(env, "TOOL_CACHE_SECONDS", 600),
     ratePerMinute: positiveInt(env, "RATE_PER_MINUTE", 10),
     ratePerDay: positiveInt(env, "RATE_PER_DAY", 50),
     rateGlobalPerDay: positiveInt(env, "RATE_GLOBAL_PER_DAY", 1000),

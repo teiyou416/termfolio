@@ -121,6 +121,9 @@ const CSS = `
 .tool::before { color: var(--tf-tool); }
 .output::before { color: var(--tf-accent); }
 .answer.is-error, .answer.is-error::before { color: var(--tf-error); }
+.tool.is-error::before { color: var(--tf-error); }
+.tool-result { color: var(--tf-dim); }
+.tool-result.is-error { color: var(--tf-error); }
 .status { color: var(--tf-accent); }
 .status .dim { margin-left: 1ch; }
 a, a:visited { color: var(--tf-link); }
@@ -218,9 +221,10 @@ function renderMarkdown(parent, text) {
     });
 }
 
-// Reads the backend's event stream, calling onText for each piece of the answer.
-// Resolves with an error code, or null when the stream ended normally.
-async function readStream(response, onText) {
+// Reads the backend's event stream, calling onText for each piece of the answer and
+// onTool for each tool event. Resolves with an error code, or null when the stream
+// ended normally.
+async function readStream(response, onText, onTool) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -232,6 +236,7 @@ async function readStream(response, onText) {
         let event;
         try { event = JSON.parse(payload); } catch { return; }
         if (event.error) error = event.error;
+        else if (event.tool) onTool(event.tool);
         else if (event.text) onText(event.text);
     };
     for (;;) {
@@ -254,7 +259,6 @@ class TermFolio extends HTMLElement {
         this.lang = lang;
         this.endpoint = this.getAttribute('endpoint') || '';
         this.maxInput = Number(this.getAttribute('max-input')) || 500;
-        this.contextUrl = this.getAttribute('context-url') || '/llms.txt';
         const name = this.getAttribute('name') || 'termfolio';
         const owner = this.getAttribute('owner') || '';
         this.S = { ...STRINGS.en, ...(STRINGS[lang.toLowerCase().split('-')[0]] || {}), ...(config.strings || {}) };
@@ -424,20 +428,20 @@ class TermFolio extends HTMLElement {
             frame = (frame + 1) % SPINNER.length;
             mark.textContent = SPINNER[frame];
         }, 140);
-        return () => {
-            clearInterval(timer);
-            row.remove();
+        return {
+            row,
+            remove() {
+                clearInterval(timer);
+                row.remove();
+            }
         };
     }
 
     async ask(question) {
-        const tool = el('div', 'tool');
-        const toolBody = el('span', null, 'Read(');
-        toolBody.append(link(this.contextUrl.split('/').pop() || 'llms.txt', new URL(this.contextUrl, document.baseURI).href), ')');
-        tool.append(toolBody);
-        this.append(tool);
-
-        const removeStatus = this.status();
+        // Marks where this exchange starts, to tell whether /clear wiped it meanwhile.
+        const questionRow = this.log.lastElementChild;
+        const status = this.status();
+        const removeStatus = status.remove;
         const row = el('div', 'answer');
         const body = el('div');
         row.append(body);
@@ -449,6 +453,27 @@ class TermFolio extends HTMLElement {
                 removeStatus();
                 this.append(row);
             }
+        };
+        // One "● name(argument)" line per tool the model decided to call, with the
+        // outcome underneath once it is back. They stay above the spinner.
+        const toolRows = new Map();
+        const onTool = (tool) => {
+            if (tool.status === 'running') {
+                const toolRow = el('div', 'tool');
+                const toolBody = el('div');
+                const arg = Object.values(tool.args || {})[0];
+                toolBody.append(el('span', null, `${tool.name}(${arg == null ? '' : String(arg).slice(0, 120)})`));
+                toolRow.append(toolBody);
+                toolRows.set(tool.id, toolBody);
+                if (status.row.parentNode) status.row.before(toolRow);
+                else if (row.parentNode) row.before(toolRow);
+                else this.log.append(toolRow);
+            } else if (toolRows.has(tool.id)) {
+                const result = el('div', tool.status === 'error' ? 'tool-result is-error' : 'tool-result', '⎿ ' + (tool.summary || tool.status));
+                toolRows.get(tool.id).append(result);
+                if (tool.status === 'error') toolRows.get(tool.id).parentNode.classList.add('is-error');
+            }
+            this.scrollToEnd();
         };
         const fail = (code) => {
             show();
@@ -474,7 +499,7 @@ class TermFolio extends HTMLElement {
                     show();
                     renderMarkdown(body, answer);
                     this.scrollToEnd();
-                });
+                }, onTool);
             } else {
                 error = (await response.json().catch(() => ({}))).error || 'error';
             }
@@ -485,7 +510,7 @@ class TermFolio extends HTMLElement {
             if (error && error.name === 'AbortError') {
                 // Nothing to add if /clear wiped the screen in the meantime. Otherwise a
                 // partial answer stays visible but out of the history, which must alternate.
-                if (this.log.contains(tool)) this.append(el('div', 'dim', '⎿ ' + this.S.interrupted));
+                if (this.log.contains(questionRow)) this.append(el('div', 'dim', '⎿ ' + this.S.interrupted));
             } else fail('error');
         } finally {
             removeStatus();

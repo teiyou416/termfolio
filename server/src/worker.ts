@@ -4,6 +4,7 @@ import { createContextSource } from "./context.ts";
 import { geminiProvider } from "./gemini.ts";
 import { createHandler } from "./handler.ts";
 import { type Limiter, type LimitResult, MemoryLimiter } from "./limiter.ts";
+import { createToolbox } from "./tools.ts";
 
 interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -56,6 +57,16 @@ function setup(env: Env, config: Config) {
       url: config.contextURL,
       ttlSeconds: config.contextTTLSeconds,
       maxChars: config.maxContextChars,
+      fetch: globalFetch,
+      now: Date.now,
+    }),
+    toolbox: createToolbox({
+      contextURL: config.contextURL,
+      githubUser: config.githubUser,
+      githubToken: config.githubToken,
+      enabled: config.tools,
+      maxChars: config.maxToolChars,
+      cacheSeconds: config.toolCacheSeconds,
       fetch: globalFetch,
       now: Date.now,
     }),

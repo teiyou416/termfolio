@@ -27,3 +27,7 @@ Ada Lovelace is a mathematician and writer, known for her work on Charles Babbag
 ## News
 
 - 1843-09-01: The translated memoir and its notes were published in Taylor's Scientific Memoirs.
+
+## Pages
+
+- [Notes on the Analytical Engine](/examples/notes.html): what each of the notes covers
