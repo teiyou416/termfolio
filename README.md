@@ -59,7 +59,7 @@ To use another model provider, or your own server instead of a Worker, see [Mode
 Paste this where the terminal should appear:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@v0.1.0/widget/termfolio.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@0.1/widget/termfolio.js"></script>
 <term-folio config="/termfolio.json"></term-folio>
 ```
 
@@ -271,6 +271,18 @@ Anyone who can open your page can make your backend call a paid API. What stands
 - **Input, history and output caps** bound the cost of a single request. A question that uses tools costs two model calls.
 
 Because these limits are approximate on Workers, **set a budget or spending cap with your model provider.** That is the only hard limit.
+
+## Updating
+
+The widget updates by itself: the address in step 2 says `@0.1`, which follows every fix released as 0.1.x. Versions that change the look or the settings get a new minor number, and you opt in by editing the address.
+
+The backend is a copy in your own GitHub account and does not update by itself. The easiest way is to let a coding agent do it. Open Claude Code, Codex or a similar agent in your backend repository and say:
+
+> Read https://raw.githubusercontent.com/teiyou416/termfolio/main/docs/update.md and follow it to update my termfolio backend.
+
+It replaces the code, keeps your settings, runs the checks, and asks before it pushes. [`docs/update.md`](docs/update.md) has the same steps for doing it by hand.
+
+Newer widgets keep working with older backends: a feature the backend does not have yet is simply absent.
 
 ## Known limitations
 
