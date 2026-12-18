@@ -2,7 +2,9 @@
 /* Usage:
      <script type="module" src="termfolio.js"></script>
      <term-folio endpoint="https://your-backend.example/api/chat" name="My Agent" owner="Ada Lovelace"></term-folio>
-   See the README for every attribute and for the JSON configuration (commands, strings).
+   or, with every setting in one file of your site:
+     <term-folio config="/termfolio.json"></term-folio>
+   See the README for every attribute and for the JSON configuration.
 
    All output is built with DOM nodes and textContent, never innerHTML, because it
    includes model output and visitor input. */
@@ -18,6 +20,7 @@ const STRINGS = {
         thinking: 'Thinking',
         interrupt_hint: 'esc to interrupt',
         interrupted: 'Interrupted by user',
+        tool_called: 'Called',
         rate_limited: 'Too many questions for now. Please try again later.',
         quota: "Today's question budget for the whole site is used up. Please come back tomorrow.",
         too_long: 'That question is too long (max [max] characters).',
@@ -39,6 +42,7 @@ const STRINGS = {
         thinking: '考え中',
         interrupt_hint: 'esc で中断',
         interrupted: 'ユーザーにより中断されました',
+        tool_called: '呼び出し',
         rate_limited: '質問の回数が上限に達しました。しばらくしてからお試しください。',
         quota: '本日のサイト全体の質問回数が上限に達しました。また明日お越しください。',
         too_long: '質問が長すぎます（最大 [max] 文字）。',
@@ -60,6 +64,7 @@ const STRINGS = {
         thinking: '思考中',
         interrupt_hint: 'esc 中断',
         interrupted: '已被用户中断',
+        tool_called: '调用',
         rate_limited: '提问次数已达上限，请稍后再试。',
         quota: '今天全站的提问额度已用完，请明天再来。',
         too_long: '问题太长了（最多 [max] 个字符）。',
@@ -98,7 +103,6 @@ const CSS = `
     font: 400 13px/1.3 var(--tf-font);
 }
 .titlebar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titlebar-controls { display: none; }
 .screen {
     position: relative; padding: 10px 12px 8px; color: var(--tf-text); background: var(--tf-bg);
     font: 400 var(--tf-font-size)/1.55 var(--tf-font); cursor: text; overflow-wrap: anywhere;
@@ -125,7 +129,12 @@ const CSS = `
 .tool-result { color: var(--tf-dim); }
 .tool-result.is-error { color: var(--tf-error); }
 .status { color: var(--tf-accent); }
-.status .dim { margin-left: 1ch; }
+.status .label::after { content: "…"; }
+.status-hint { margin-left: 1ch; }
+.status-hint::before { content: "("; }
+.status-hint::after { content: ")"; }
+/* Shown by the codex theme only. */
+.verb, .elapsed { display: none; }
 a, a:visited { color: var(--tf-link); }
 strong { color: var(--tf-strong); font-weight: 700; }
 code { color: var(--tf-accent); font: inherit; }
@@ -142,26 +151,116 @@ code { color: var(--tf-accent); font: inherit; }
 .menu li { display: grid; grid-template-columns: 14ch minmax(0, 1fr); padding: 0 10px; color: var(--tf-dim); cursor: pointer; }
 .menu li[aria-selected="true"] { color: var(--tf-accent); }
 
-/* theme="win98": a Windows 9x "MS-DOS Prompt" window around the same terminal. */
-:host([theme="win98"]) .window {
-    padding: 3px; border: 2px solid; border-color: #fff #111 #111 #fff; border-radius: 0; background: #c0c0c0;
-    box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf;
+/* theme="codex": the transcript style of the Codex CLI. "•" bullets, "└" results,
+   a shaded prompt and a shimmering "Thinking (3s • esc to interrupt)" line. */
+:host([theme="codex"]) {
+    --tf-bg: #0f0f0f;
+    --tf-text: #d4d4d4;
+    --tf-dim: #8a8a8a;
+    --tf-accent: #56c2d6;
+    --tf-link: #56c2d6;
+    --tf-error: #f07178;
+    --tf-tool: #6cc070;
+    --tf-shade: #1e1e1e;
 }
-:host([theme="win98"]) .titlebar {
-    padding: 3px 4px 3px 8px; color: #fff; background: linear-gradient(90deg, #000080, #1084d0); border: 0;
-    font-family: inherit; font-size: 1em; font-weight: 700; line-height: 1.3;
+:host([theme="codex"]) .window { border-color: #2e2e2e; border-radius: 10px; }
+:host([theme="codex"]) .titlebar { background: #171717; border-bottom-color: #242424; }
+:host([theme="codex"]) .welcome { padding: 6px 14px; border-color: #4a4a4a; border-radius: 6px; }
+:host([theme="codex"]) .welcome > :first-child { color: var(--tf-strong); font-weight: 700; }
+:host([theme="codex"]) .welcome .accent { color: var(--tf-dim); font-weight: 400; }
+:host([theme="codex"]) .user { padding: 2px 1ch; background: var(--tf-shade); }
+:host([theme="codex"]) .user::before { content: "› "; font-weight: 700; }
+:host([theme="codex"]) .tool::before,
+:host([theme="codex"]) .answer::before,
+:host([theme="codex"]) .output::before { content: "•"; color: var(--tf-dim); }
+:host([theme="codex"]) .tool.is-done::before { color: var(--tf-tool); }
+:host([theme="codex"]) .tool.is-error::before,
+:host([theme="codex"]) .answer.is-error::before { color: var(--tf-error); }
+:host([theme="codex"]) .answer.is-error::before { content: "■"; }
+:host([theme="codex"]) .verb { display: inline; color: var(--tf-strong); font-weight: 700; }
+:host([theme="codex"]) .interrupted { color: var(--tf-error); }
+:host([theme="codex"]) .status { color: var(--tf-dim); }
+:host([theme="codex"]) .status .label::after { content: none; }
+:host([theme="codex"]) .status .label {
+    color: var(--tf-strong); font-weight: 700;
+    background: linear-gradient(90deg, var(--tf-dim) 0 35%, var(--tf-strong) 50%, var(--tf-dim) 65% 100%) 100% 0 / 300% 100%;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    animation: tf-shimmer 2s linear infinite;
 }
-:host([theme="win98"]) .titlebar-controls { display: flex; gap: 2px; flex: 0 0 auto; }
-:host([theme="win98"]) .titlebar-controls span {
-    display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px;
-    color: #111; background: #c0c0c0; border: 1px solid; border-color: #fff #111 #111 #fff;
-    box-shadow: inset -1px -1px #808080; font: 400 12px/1 var(--tf-font);
+@keyframes tf-shimmer { to { background-position: 0 0; } }
+:host([theme="codex"]) .elapsed { display: inline; }
+:host([theme="codex"]) code { color: var(--tf-accent); }
+:host([theme="codex"]) .prompt { padding: 8px 10px; border: 0; background: var(--tf-shade); }
+:host([theme="codex"]) .prompt .mark { color: var(--tf-strong); font-weight: 700; }
+:host([theme="codex"]) .input { caret-color: var(--tf-strong); }
+:host([theme="codex"]) .menu li { grid-template-columns: 2ch 14ch minmax(0, 1fr); }
+:host([theme="codex"]) .menu li::before { content: ""; }
+:host([theme="codex"]) .menu li[aria-selected="true"]::before { content: "›"; }
+:host([theme="codex"]) .menu li[aria-selected="true"] { font-weight: 700; }
+
+/* theme="antigravity": the transcript style of the Antigravity CLI, on a light
+   terminal. Blue questions, "● Verb" tool lines, unbulleted answers, a braille
+   spinner, and a prompt between two rules. */
+:host([theme="antigravity"]) {
+    --tf-bg: #ffffff;
+    --tf-text: #262626;
+    --tf-dim: #6c6c6c;
+    --tf-accent: #5f87ff;
+    --tf-strong: #1c1c1c;
+    --tf-link: #00af87;
+    --tf-error: #d70000;
+    --tf-tool: #00875f;
+    --tf-question: #005fd7;
+    --tf-verb: #d78700;
+    --tf-rule: #dadada;
+    --tf-shade: #e4e4e4;
 }
-:host([theme="win98"]) .screen { margin-top: 3px; border: 2px solid; border-color: #808080 #fff #fff #808080; }
+:host([theme="antigravity"]) .window { border-color: #d0d0d0; }
+:host([theme="antigravity"]) .titlebar { background: #f3f3f3; border-bottom-color: var(--tf-rule); }
+:host([theme="antigravity"]) ::selection { color: #000; background: #cfe0ff; }
+:host([theme="antigravity"]) .log { scrollbar-color: #bbb var(--tf-bg); }
+:host([theme="antigravity"]) .welcome { display: block; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--tf-rule); }
+:host([theme="antigravity"]) .welcome > :first-child { color: var(--tf-accent); font-weight: 700; }
+:host([theme="antigravity"]) .welcome .accent {
+    background: linear-gradient(135deg, #f28b30, #7cbf5a 45%, #4a86f0); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+:host([theme="antigravity"]) .user { padding-left: 2ch; text-indent: -2ch; color: var(--tf-question); font-weight: 700; }
+:host([theme="antigravity"]) .user::before { color: inherit; }
+:host([theme="antigravity"]) .answer::before,
+:host([theme="antigravity"]) .output::before { content: ""; }
+:host([theme="antigravity"]) .verb { display: inline; color: var(--tf-verb); font-weight: 700; }
+:host([theme="antigravity"]) .tool-result,
+:host([theme="antigravity"]) .interrupted { color: var(--tf-dim); }
+:host([theme="antigravity"]) .interrupted { padding-left: 2ch; }
+:host([theme="antigravity"]) .status { color: var(--tf-text); }
+:host([theme="antigravity"]) .status .label { margin-left: 1ch; color: var(--tf-dim); }
+:host([theme="antigravity"]) .status .label::after { content: "..."; }
+:host([theme="antigravity"]) .status-hint { display: block; margin-left: 0; }
+:host([theme="antigravity"]) .status-hint::before { content: "└ "; }
+:host([theme="antigravity"]) .status-hint::after { content: none; }
+:host([theme="antigravity"]) strong { color: inherit; }
+:host([theme="antigravity"]) code { color: var(--tf-accent); background: var(--tf-shade); }
+:host([theme="antigravity"]) .prompt { padding: 5px 0; border: 0; border-top: 1px solid var(--tf-rule); border-bottom: 1px solid var(--tf-rule); }
+:host([theme="antigravity"]) .prompt:focus-within { border-color: var(--tf-rule); }
+:host([theme="antigravity"]) .prompt .mark { color: var(--tf-accent); }
+:host([theme="antigravity"]) .input { color: var(--tf-text); }
+:host([theme="antigravity"]) .input::placeholder { color: #9a9a9a; }
+:host([theme="antigravity"]) .hint { padding: 0; }
+:host([theme="antigravity"]) .menu li { grid-template-columns: 2ch 14ch minmax(0, 1fr); padding: 0; color: var(--tf-text); }
+:host([theme="antigravity"]) .menu li > :last-child { color: #444; }
+:host([theme="antigravity"]) .menu li::before { content: ""; }
+:host([theme="antigravity"]) .menu li[aria-selected="true"] { color: var(--tf-accent); }
+:host([theme="antigravity"]) .menu li[aria-selected="true"]::before { content: ">"; }
 
 @media (max-width: 767px) {
     .screen { padding: 8px 8px 6px; font-size: calc(var(--tf-font-size) - 1px); }
     .menu li { grid-template-columns: 12ch minmax(0, 1fr); }
+    :host([theme="codex"]) .menu li,
+    :host([theme="antigravity"]) .menu li { grid-template-columns: 2ch 12ch minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+    :host([theme="codex"]) .status .label { animation: none; background: none; -webkit-text-fill-color: currentColor; }
 }
 /* 16px keeps iOS from zooming the page when the input gets focus. */
 @media (pointer: coarse) { .input { font-size: 16px; } }
@@ -173,7 +272,12 @@ const INLINE = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]+)\]\(((?:https?:\/\/|ma
 const SAFE_URL = /^(https?:\/\/|mailto:|\/(?!\/)|#)/i;
 // The backend accepts at most 20 messages, the last one being the new question.
 const MAX_HISTORY = 18;
-const SPINNER = ['✻', '✽', '✶', '✳', '✢', '·'];
+// Glyphs that are written as text, per theme; everything else about a theme is CSS.
+const GLYPHS = {
+    default: { logo: '✻', prompt: '>', result: '⎿ ', interrupted: '⎿ ', spinner: ['✻', '✽', '✶', '✳', '✢', '·'], tick: 140 },
+    codex: { logo: '>_', prompt: '›', result: '└ ', interrupted: '■ ', spinner: ['•', '◦'], tick: 600 },
+    antigravity: { logo: '▲', prompt: '>', result: '⎿ ', interrupted: '⎿ ', spinner: ['⣾', '⣽', '⣻', '⢿', '⡿', '⣟', '⣯', '⣷'], tick: 80 }
+};
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -251,17 +355,57 @@ async function readStream(response, onText, onTool) {
     return error;
 }
 
+function asObject(value) {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+async function fetchConfig(url) {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return asObject(await response.json());
+    } catch (error) {
+        console.error('term-folio: could not load ' + url, error);
+        return {};
+    }
+}
+
 class TermFolio extends HTMLElement {
     connectedCallback() {
-        if (this.shadowRoot) return;
-        const config = this.readConfig();
-        const lang = this.getAttribute('lang') || this.closest('[lang]')?.lang || document.documentElement.lang || 'en';
+        if (this.shadowRoot || this.loading) return;
+        const inline = this.readConfig();
+        const url = this.getAttribute('config');
+        if (!url) {
+            this.build(inline);
+            return;
+        }
+        // A settings file is fetched first. If it cannot be read, the terminal still
+        // appears, with what the attributes and the inline JSON say.
+        this.loading = true;
+        fetchConfig(url).then((file) => {
+            this.loading = false;
+            if (this.shadowRoot || !this.isConnected) return;
+            this.build({ ...file, ...inline, strings: { ...asObject(file.strings), ...asObject(inline.strings) } });
+        });
+    }
+
+    // Settings come from three places. An attribute wins over the inline JSON,
+    // which wins over the file named by the `config` attribute.
+    build(config) {
+        const setting = (attribute, key) => {
+            const value = this.getAttribute(attribute) ?? config[key];
+            return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+        };
+        const theme = setting('theme', 'theme');
+        // The theme rules of the style sheet match on the attribute.
+        if (theme && !this.hasAttribute('theme')) this.setAttribute('theme', theme);
+        const lang = setting('lang', 'lang') || this.closest('[lang]')?.lang || document.documentElement.lang || 'en';
         this.lang = lang;
-        this.endpoint = this.getAttribute('endpoint') || '';
-        this.maxInput = Number(this.getAttribute('max-input')) || 500;
-        const name = this.getAttribute('name') || 'termfolio';
-        const owner = this.getAttribute('owner') || '';
-        this.S = { ...STRINGS.en, ...(STRINGS[lang.toLowerCase().split('-')[0]] || {}), ...(config.strings || {}) };
+        this.endpoint = setting('endpoint', 'endpoint');
+        this.maxInput = Number(setting('max-input', 'maxInput')) || 500;
+        const name = setting('name', 'name') || 'termfolio';
+        const owner = setting('owner', 'owner');
+        this.S = { ...STRINGS.en, ...(STRINGS[lang.toLowerCase().split('-')[0]] || {}), ...asObject(config.strings) };
         const fill = (text) => text.replace('[name]', name).replace('[owner]', owner);
 
         this.messages = [];      // conversation sent to the backend: {role, text}
@@ -271,31 +415,37 @@ class TermFolio extends HTMLElement {
         this.controller = null;  // AbortController of the request in flight
         this.menuIndex = 0;
         this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.glyphs = GLYPHS[theme] || GLYPHS.default;
         this.commands = [
             { name: '/help', description: this.S.cmd_help, run: () => this.showHelp() },
-            ...(config.commands || []).filter((c) => c && typeof c.name === 'string' && c.name.startsWith('/')),
+            ...(Array.isArray(config.commands) ? config.commands : []).filter((c) => c && typeof c.name === 'string' && c.name.startsWith('/')),
             { name: '/clear', description: this.S.cmd_clear, run: () => this.clear() }
         ];
 
         const root = this.attachShadow({ mode: 'open' });
         root.append(el('style', null, CSS));
+        this.applyLook(root, config);
         this.window = el('div', 'window');
         const titlebar = el('div', 'titlebar');
         titlebar.append(el('span', 'titlebar-text', fill(this.S.window_title)));
-        const controls = el('span', 'titlebar-controls');
-        controls.setAttribute('aria-hidden', 'true');
-        controls.append(el('span', null, '_'), el('span', null, '□'), el('span', null, '×'));
-        titlebar.append(controls);
+        // The frame is open to the page: ::part(window|titlebar|screen) for its own
+        // CSS, and children with slot="titlebar" land at the end of the title bar.
+        const slot = el('slot');
+        slot.name = 'titlebar';
+        titlebar.append(slot);
+        this.window.part = 'window';
+        titlebar.part = 'titlebar';
 
         this.screen = el('div', 'screen');
+        this.screen.part = 'screen';
         this.log = el('div', 'log');
         this.log.setAttribute('role', 'log');
         this.log.setAttribute('aria-live', 'polite');
         this.log.tabIndex = 0;
         this.welcome = el('div', 'welcome');
         const first = el('div');
-        first.append(el('span', 'accent', '✻'), ' ' + fill(this.S.welcome));
-        this.welcome.append(first, el('div', 'dim', fill(this.getAttribute('intro') || this.S.intro)));
+        first.append(el('span', 'accent', this.glyphs.logo), ' ' + fill(this.S.welcome));
+        this.welcome.append(first, el('div', 'dim', fill(setting('intro', 'intro') || this.S.intro)));
         this.log.append(this.welcome.cloneNode(true));
 
         this.menu = el('ul', 'menu');
@@ -304,7 +454,7 @@ class TermFolio extends HTMLElement {
 
         this.form = el('form', 'prompt');
         this.form.autocomplete = 'off';
-        const mark = el('span', 'dim', '>');
+        const mark = el('span', 'dim mark', this.glyphs.prompt);
         mark.setAttribute('aria-hidden', 'true');
         this.input = el('input', 'input');
         this.input.type = 'text';
@@ -324,15 +474,34 @@ class TermFolio extends HTMLElement {
 
     // Configuration that does not fit in attributes lives in a child
     // <script type="application/json">: {"commands": [...], "strings": {...}}.
+    // It takes the same keys as the file named by the `config` attribute.
     readConfig() {
         const script = this.querySelector('script[type="application/json"]');
         if (!script) return {};
         try {
-            return JSON.parse(script.textContent) || {};
+            return asObject(JSON.parse(script.textContent));
         } catch (error) {
             console.error('term-folio: invalid JSON configuration', error);
             return {};
         }
+    }
+
+    // "colors", "font", "fontSize" and "maxHeight" of the configuration become the
+    // --tf-* custom properties. The rule sits after the themes and matches as
+    // strongly as they do, so it wins over a theme's colours, while the page's own
+    // CSS on the element still wins over it.
+    applyLook(root, config) {
+        const look = {};
+        for (const [key, value] of Object.entries(asObject(config.colors))) look[key] = value;
+        for (const [key, property] of [['font', 'font'], ['fontSize', 'font-size'], ['maxHeight', 'max-height']]) {
+            if (config[key] !== undefined) look[property] = config[key];
+        }
+        const entries = Object.entries(look).filter(([key, value]) => /^[a-z][a-z-]*$/.test(key) && typeof value === 'string');
+        if (!entries.length) return;
+        const style = el('style', null, ':host, :host([theme]) {}');
+        root.append(style);
+        const rule = style.sheet?.cssRules[0];
+        if (rule) entries.forEach(([key, value]) => rule.style.setProperty('--tf-' + key, value));
     }
 
     append(node) {
@@ -419,15 +588,23 @@ class TermFolio extends HTMLElement {
     /* ---- Asking the backend ---- */
 
     status() {
+        const { spinner, tick } = this.glyphs;
         const row = el('div', 'status');
-        const mark = el('span', null, SPINNER[0]);
-        row.append(mark, ' ' + this.S.thinking + '…', el('span', 'dim', '(' + this.S.interrupt_hint + ')'));
+        const mark = el('span', null, spinner[0]);
+        // Seconds since the question was sent; only the codex theme shows them.
+        const elapsed = el('span', 'elapsed', '0s • ');
+        const hint = el('span', 'dim status-hint');
+        hint.append(elapsed, this.S.interrupt_hint);
+        row.append(mark, ' ', el('span', 'label', this.S.thinking), hint);
         this.append(row);
+        const started = Date.now();
         let frame = 0;
-        const timer = this.reducedMotion ? null : setInterval(() => {
-            frame = (frame + 1) % SPINNER.length;
-            mark.textContent = SPINNER[frame];
-        }, 140);
+        const timer = setInterval(() => {
+            elapsed.textContent = Math.floor((Date.now() - started) / 1000) + 's • ';
+            if (this.reducedMotion) return;
+            frame = (frame + 1) % spinner.length;
+            mark.textContent = spinner[frame];
+        }, tick);
         return {
             row,
             remove() {
@@ -462,16 +639,19 @@ class TermFolio extends HTMLElement {
                 const toolRow = el('div', 'tool');
                 const toolBody = el('div');
                 const arg = Object.values(tool.args || {})[0];
-                toolBody.append(el('span', null, `${tool.name}(${arg == null ? '' : String(arg).slice(0, 120)})`));
+                toolBody.append(
+                    el('span', 'verb', this.S.tool_called + ' '),
+                    el('span', null, `${tool.name}(${arg == null ? '' : String(arg).slice(0, 120)})`)
+                );
                 toolRow.append(toolBody);
                 toolRows.set(tool.id, toolBody);
                 if (status.row.parentNode) status.row.before(toolRow);
                 else if (row.parentNode) row.before(toolRow);
                 else this.log.append(toolRow);
             } else if (toolRows.has(tool.id)) {
-                const result = el('div', tool.status === 'error' ? 'tool-result is-error' : 'tool-result', '⎿ ' + (tool.summary || tool.status));
+                const result = el('div', tool.status === 'error' ? 'tool-result is-error' : 'tool-result', this.glyphs.result + (tool.summary || tool.status));
                 toolRows.get(tool.id).append(result);
-                if (tool.status === 'error') toolRows.get(tool.id).parentNode.classList.add('is-error');
+                toolRows.get(tool.id).parentNode.classList.add(tool.status === 'error' ? 'is-error' : 'is-done');
             }
             this.scrollToEnd();
         };
@@ -510,7 +690,7 @@ class TermFolio extends HTMLElement {
             if (error && error.name === 'AbortError') {
                 // Nothing to add if /clear wiped the screen in the meantime. Otherwise a
                 // partial answer stays visible but out of the history, which must alternate.
-                if (this.log.contains(questionRow)) this.append(el('div', 'dim', '⎿ ' + this.S.interrupted));
+                if (this.log.contains(questionRow)) this.append(el('div', 'dim interrupted', this.glyphs.interrupted + this.S.interrupted));
             } else fail('error');
         } finally {
             removeStatus();

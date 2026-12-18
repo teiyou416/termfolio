@@ -1,0 +1,17 @@
+{
+    "endpoint": "http://localhost:8787/api/chat",
+    "name": "Ada Agent",
+    "owner": "Ada Lovelace",
+    "theme": "codex",
+    "intro": "Ask about the Analytical Engine, the notes, or how to reach me.",
+    "colors": {
+        "accent": "#89b4fa"
+    },
+    "maxHeight": "400px",
+    "commands": [
+        {"name": "/projects", "description": "Introduce the projects", "prompt": "Introduce Ada Lovelace's projects: what they are and what they have in common."},
+        {"name": "/contact", "description": "Contact links", "links": [
+            {"label": "Email", "text": "ada(at)example.org", "url": "mailto:ada@example.org"}
+        ]}
+    ]
+}

@@ -7,7 +7,7 @@ A coding-agent style terminal for your personal site. Visitors ask questions abo
 - **No knowledge base to maintain.** The agent reads your site: `/llms.txt` if you publish one, your home page if you do not.
 - **A real agent, kept fast.** The model can decide to read a page of your site or look up one of your repositories, and the terminal shows each call as it happens. One round of tools at most, so an answer never takes long.
 
-> Status: early; see [Roadmap](#roadmap).
+> Status: v0.1, early; see [Roadmap](#roadmap).
 > termfolio is an independent project and is not affiliated with any AI vendor.
 
 ## How it works
@@ -59,31 +59,33 @@ To use another model provider, or your own server instead of a Worker, see [Mode
 Paste this where the terminal should appear:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@main/widget/termfolio.js"></script>
-
-<term-folio endpoint="https://termfolio.YOUR-SUBDOMAIN.workers.dev/api/chat"
-            name="Ada Agent" owner="Ada Lovelace"></term-folio>
+<script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@v0.1.0/widget/termfolio.js"></script>
+<term-folio config="/termfolio.json"></term-folio>
 ```
 
-That is all. If you would rather not load a script from a CDN, copy [`widget/termfolio.js`](widget/termfolio.js) to your site and point `src` at your copy.
+and put the settings in a file named `termfolio.json` at the root of your site:
 
-Slash commands are optional and go in a child element:
-
-```html
-<term-folio endpoint="..." name="Ada Agent" owner="Ada Lovelace">
-  <script type="application/json">
-  {
+```json
+{
+    "endpoint": "https://termfolio.YOUR-SUBDOMAIN.workers.dev/api/chat",
+    "name": "Ada Agent",
+    "owner": "Ada Lovelace",
     "commands": [
-      {"name": "/projects", "description": "Introduce the projects",
-       "prompt": "Introduce Ada Lovelace's projects: what they are and what they have in common."},
-      {"name": "/contact", "description": "Contact links", "links": [
-        {"label": "Email", "text": "ada(at)example.org", "url": "mailto:ada@example.org"}
-      ]}
+        {"name": "/projects", "description": "Introduce the projects",
+         "prompt": "Introduce Ada Lovelace's projects: what they are and what they have in common."},
+        {"name": "/contact", "description": "Contact links", "links": [
+            {"label": "Email", "text": "ada(at)example.org", "url": "mailto:ada@example.org"}
+        ]}
     ]
-  }
-  </script>
-</term-folio>
+}
 ```
+
+That is all. `commands` are your own slash commands and are optional. The theme, colours and every text can be set in the same file: see [One settings file](#one-settings-file).
+
+Two variations:
+
+- **No separate file.** Write the settings as attributes instead: `<term-folio endpoint="..." name="Ada Agent" owner="Ada Lovelace"></term-folio>`. See [Widget reference](#widget-reference).
+- **No CDN.** Copy [`widget/termfolio.js`](widget/termfolio.js) to your site and point `src` at your copy.
 
 ### Better answers: publish `llms.txt`
 
@@ -98,11 +100,12 @@ Everything the agent reads is public, and everything in it may be repeated to vi
 
 | Attribute | Default | Meaning |
 |---|---|---|
+| `config` | none | URL of a JSON file with the settings, see [One settings file](#one-settings-file) |
 | `endpoint` | required | URL of the backend's `/api/chat` |
 | `name` | `termfolio` | Name of the agent, shown in the title and welcome line |
 | `owner` | empty | Your name, used in the intro line |
 | `lang` | the page's `lang` | UI language. English, Japanese and Chinese are built in; the model replies in the visitor's language regardless |
-| `theme` | plain terminal | `win98` wraps the terminal in a Windows 9x window |
+| `theme` | plain terminal | `codex` switches to the transcript style of the Codex CLI (`•` bullets, `└` results, a shaded prompt, an elapsed-time status line); `antigravity` switches to the style of the Antigravity CLI, on a light background (blue questions, `● Verb` tool lines, a braille spinner, a prompt between two rules) |
 | `intro` | built-in text | Replaces the line under the welcome message |
 | `max-input` | `500` | Longest question, in characters. Keep it equal to the backend's `MAX_INPUT_CHARS` |
 
@@ -113,7 +116,47 @@ The optional child `<script type="application/json">` holds:
 
 `/help` and `/clear` are always present.
 
-Colours and sizes are CSS custom properties on the element: `--tf-bg`, `--tf-text`, `--tf-dim`, `--tf-accent`, `--tf-strong`, `--tf-link`, `--tf-error`, `--tf-tool`, `--tf-font`, `--tf-font-size`, `--tf-max-height`.
+### One settings file
+
+Every setting can live in one JSON file of your site, with the element pointing at it:
+
+```html
+<term-folio config="/termfolio.json"></term-folio>
+```
+
+```json
+{
+    "endpoint": "https://termfolio.<you>.workers.dev/api/chat",
+    "name": "Ada Agent",
+    "owner": "Ada Lovelace",
+    "theme": "codex",
+    "intro": "Ask about my research.",
+    "colors": { "bg": "#1e1e2e", "accent": "#89b4fa" },
+    "font": "\"JetBrains Mono\", monospace",
+    "fontSize": "14px",
+    "maxHeight": "480px",
+    "commands": [],
+    "strings": {}
+}
+```
+
+The keys are the attributes above (`max-input` is spelled `maxInput`), `commands` and `strings`, and the look: each key of `colors` sets the custom property `--tf-<key>` listed below, and `font`, `fontSize` and `maxHeight` set `--tf-font`, `--tf-font-size` and `--tf-max-height`. [`examples/termfolio.json`](examples/termfolio.json) is a complete file.
+
+Where the same setting appears twice, an attribute wins over the inline `<script type="application/json">`, which wins over the file; your page's own CSS wins over `colors`. The terminal appears once the file has loaded. If the file cannot be read, the terminal still appears with the other settings, and the reason is in the browser console. A file on another domain must be served with CORS headers.
+
+This file covers the widget only. The backend's settings stay with the backend: see [Backend reference](#backend-reference).
+
+Colours and sizes are CSS custom properties on the element: `--tf-bg`, `--tf-text`, `--tf-dim`, `--tf-accent`, `--tf-strong`, `--tf-link`, `--tf-error`, `--tf-tool`, `--tf-font`, `--tf-font-size`, `--tf-max-height`, and for `codex` also `--tf-shade` (the background of the prompt and of your questions); for `antigravity` also `--tf-question`, `--tf-verb`, `--tf-rule` and `--tf-shade` (the background of inline code).
+
+To restyle the frame beyond that, the window, its title bar and the terminal area are exposed as `::part(window)`, `::part(titlebar)` and `::part(screen)`, and children with `slot="titlebar"` are placed at the end of the title bar:
+
+```html
+<style>
+  term-folio::part(window)   { border-radius: 0; border-color: #808080; }
+  term-folio::part(titlebar) { color: #fff; background: #000080; }
+</style>
+<term-folio endpoint="..."><span slot="titlebar">×</span></term-folio>
+```
 
 ## Backend reference
 
@@ -223,11 +266,11 @@ Errors before the stream starts are JSON bodies with an HTTP status: `{"error": 
 Anyone who can open your page can make your backend call a paid API. What stands in the way:
 
 - **Origin check.** Requests must come from a page on `ALLOWED_ORIGINS`. This stops other websites, not scripts.
-- **Per-minute limit per IP**, enforced by the Workers Rate Limiting binding in `wrangler.toml` across all instances of the Worker.
+- **Per-minute limit per IP**, enforced by the Workers Rate Limiting binding in `wrangler.toml` across all instances of the Worker. Cloudflare counts approximately: in our test with a limit of 10, a burst of 30 requests let 20 through.
 - **Daily limits** (`RATE_PER_DAY`, `RATE_GLOBAL_PER_DAY`) are counted in memory. On Workers each instance counts separately, so they slow abuse down but are not exact.
 - **Input, history and output caps** bound the cost of a single request. A question that uses tools costs two model calls.
 
-Because the daily limits are approximate, **set a budget or spending cap with your model provider.** That is the only hard limit.
+Because these limits are approximate on Workers, **set a budget or spending cap with your model provider.** That is the only hard limit.
 
 ## Known limitations
 
@@ -260,7 +303,7 @@ Ask the demo "what does Note G cover?" to see a tool call: the answer is on `exa
 1. **Done:** widget, Worker backend, answers from `llms.txt`.
 2. **Done:** tool calls (`read_page`, `github_repo`), shown live in the terminal.
 3. **Done:** OpenAI-compatible providers; Node entry point for self-hosting.
-4. Hosted demo, one-click deploy, first release.
+4. **Done:** one-click deploy, settings file, themes, first release (v0.1.0).
 
 ## License
 
