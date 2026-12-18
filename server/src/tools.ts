@@ -30,6 +30,7 @@ export interface ToolOptions {
 
 const MAX_PAGE_BYTES = 300_000;
 const MAX_CACHE_ENTRIES = 100;
+const MAX_LISTED_PAGES = 50;
 
 function compact(count: number): string {
   return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
@@ -98,11 +99,12 @@ export function createToolbox(options: ToolOptions) {
     return {
       spec: {
         name: "read_page",
-        description:
-          "Read the full text of a page of this site. Only pages whose URL appears in SITE CONTENT can be read. Use it when the visitor asks for detail that SITE CONTENT only links to.",
+        // Listing the pages here makes small models far more willing to call the tool
+        // than a rule that sends them looking through SITE CONTENT.
+        description: `Read the full text of a page of this site. Use it when the visitor asks what a page says, or for detail that SITE CONTENT only links to. Readable pages:\n${pages.join("\n")}`,
         parameters: {
           type: "object",
-          properties: { url: { type: "string", description: "URL of the page, exactly as it appears in SITE CONTENT." } },
+          properties: { url: { type: "string", description: "URL of the page, one of the readable pages." } },
           required: ["url"],
         },
       },
@@ -115,7 +117,7 @@ export function createToolbox(options: ToolOptions) {
         }
         url.hash = "";
         if (url.origin !== site.origin || !allowed.has(url.href.replace(/\/$/, ""))) {
-          throw new ToolError("that page is not listed in SITE CONTENT");
+          throw new ToolError("that page is not one of the readable pages");
         }
         return cached(`page:${url.href}`, async () => {
           const response = await options.fetch(url.href, { signal, headers: { Accept: "text/html, text/plain" } });
@@ -190,7 +192,7 @@ export function createToolbox(options: ToolOptions) {
     /** The tools on offer for a site whose llms.txt currently reads `siteText`. */
     forSite(siteText: string): Tool[] {
       const tools: Tool[] = [];
-      const pages = linkedPages(siteText, options.contextURL);
+      const pages = linkedPages(siteText, options.contextURL).slice(0, MAX_LISTED_PAGES);
       if (options.enabled.has("read_page") && pages.length > 0) tools.push(readPage(pages));
       if (options.enabled.has("github_repo") && options.githubUser) tools.push(githubRepo());
       return tools;

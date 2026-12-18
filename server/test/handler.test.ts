@@ -183,10 +183,25 @@ test("answers preflight requests and ignores other paths", async () => {
   assert.equal((await handle(new Request("https://agent.test/"), "203.0.113.7")).status, 404);
 });
 
+test("picks the provider from the settings", () => {
+  const base = { CONTEXT_URL: "https://site.test/llms.txt", ALLOWED_ORIGINS: ORIGIN };
+  assert.equal(loadConfig({ ...base, GEMINI_API_KEY: "g" }).provider, "gemini");
+  const openai = loadConfig({ ...base, OPENAI_API_KEY: "o", MODEL: "some-model" });
+  assert.deepEqual([openai.provider, openai.apiKey, openai.baseURL], ["openai", "o", "https://api.openai.com/v1"]);
+  // A local OpenAI-compatible server needs no key.
+  const local = loadConfig({ ...base, OPENAI_BASE_URL: "http://localhost:11434/v1/", MODEL: "llama" });
+  assert.deepEqual([local.provider, local.apiKey, local.baseURL], ["openai", "", "http://localhost:11434/v1"]);
+});
+
 test("refuses to start without the required settings", () => {
   assert.throws(() => loadConfig({ GEMINI_API_KEY: "k" }), (error: unknown) => {
     assert.ok(error instanceof ConfigError);
     assert.match(error.message, /CONTEXT_URL, ALLOWED_ORIGINS/);
+    return true;
+  });
+  assert.throws(() => loadConfig({ OPENAI_API_KEY: "k", CONTEXT_URL: "u", ALLOWED_ORIGINS: "o" }), /missing configuration: MODEL/);
+  assert.throws(() => loadConfig({ PROVIDER: "claude" }), (error: unknown) => {
+    assert.ok(error instanceof ConfigError);
     return true;
   });
 });
@@ -258,8 +273,8 @@ test("runs one round of tool calls and shows it to the visitor", async () => {
 test("refuses pages that llms.txt does not link to", async () => {
   const { post, calls } = setup(readThenAnswer("https://site.test/private/"), testConfig(), SITE_WITH_BLOG);
   const [, end] = await events(await post(ask("the private page?")));
-  assert.deepEqual(end, { tool: { id: 0, status: "error", summary: "that page is not listed in SITE CONTENT" } });
-  assert.match(calls[1].body.contents[2].parts[0].functionResponse.response.content, /^Error: that page is not listed/);
+  assert.deepEqual(end, { tool: { id: 0, status: "error", summary: "that page is not one of the readable pages" } });
+  assert.match(calls[1].body.contents[2].parts[0].functionResponse.response.content, /^Error: that page is not one of the readable pages/);
 });
 
 test("gives up on a slow tool and still answers", async () => {

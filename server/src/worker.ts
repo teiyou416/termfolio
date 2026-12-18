@@ -1,10 +1,7 @@
 /** Cloudflare Workers entry point. */
-import { type Config, ConfigError, loadConfig } from "./config.ts";
-import { createContextSource } from "./context.ts";
-import { geminiProvider } from "./gemini.ts";
-import { createHandler } from "./handler.ts";
+import { createApp } from "./app.ts";
+import { ConfigError, loadConfig } from "./config.ts";
 import { type Limiter, type LimitResult, MemoryLimiter } from "./limiter.ts";
-import { createToolbox } from "./tools.ts";
 
 interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -37,50 +34,28 @@ class WorkerLimiter implements Limiter {
   }
 }
 
-// Built once per Worker instance so the context cache and counters survive between requests.
-let handle: ReturnType<typeof createHandler> | undefined;
-let memoryLimiter: MemoryLimiter | undefined;
-
 // Workers' fetch must not be called as a method of another object, which is
 // what passing the bare function into an options object would lead to.
 const globalFetch: typeof fetch = (input, init) => fetch(input, init);
 
-function setup(env: Env, config: Config) {
-  memoryLimiter ??= new MemoryLimiter({
-    perMinute: config.ratePerMinute,
-    perDay: config.ratePerDay,
-    globalPerDay: config.rateGlobalPerDay,
-  });
-  return createHandler(config, {
-    provider: geminiProvider({ apiKey: config.apiKey, model: config.model, baseURL: config.baseURL, fetch: globalFetch }),
-    context: createContextSource({
-      url: config.contextURL,
-      ttlSeconds: config.contextTTLSeconds,
-      maxChars: config.maxContextChars,
-      fetch: globalFetch,
-      now: Date.now,
-    }),
-    toolbox: createToolbox({
-      contextURL: config.contextURL,
-      githubUser: config.githubUser,
-      githubToken: config.githubToken,
-      enabled: config.tools,
-      maxChars: config.maxToolChars,
-      cacheSeconds: config.toolCacheSeconds,
-      fetch: globalFetch,
-      now: Date.now,
-    }),
-    limiter: new WorkerLimiter(env.CLIENT_RATE_LIMITER, memoryLimiter),
-    now: Date.now,
-    log: (line) => console.log(line),
-  });
-}
+// Built once per Worker instance so the caches and counters survive between requests.
+let handle: ReturnType<typeof createApp> | undefined;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (!handle) {
       try {
-        handle = setup(env, loadConfig(env));
+        const config = loadConfig(env);
+        const memory = new MemoryLimiter({
+          perMinute: config.ratePerMinute,
+          perDay: config.ratePerDay,
+          globalPerDay: config.rateGlobalPerDay,
+        });
+        handle = createApp(config, {
+          fetch: globalFetch,
+          limiter: new WorkerLimiter(env.CLIENT_RATE_LIMITER, memory),
+          log: (line) => console.log(line),
+        });
       } catch (error) {
         if (!(error instanceof ConfigError)) throw error;
         console.error(error.message);

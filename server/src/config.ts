@@ -1,5 +1,7 @@
 /** Settings of one termfolio backend, read from environment variables. */
 export interface Config {
+  /** Which API the model is reached through. */
+  provider: "gemini" | "openai";
   apiKey: string;
   model: string;
   baseURL: string;
@@ -41,10 +43,20 @@ function positiveInt(env: Env, key: string, fallback: number): number {
 }
 
 export function loadConfig(env: Env): Config {
+  // PROVIDER is optional: an OpenAI-style key or base URL without a Gemini key means "openai".
+  const named = text(env, "PROVIDER").toLowerCase();
+  const openaiConfigured = text(env, "OPENAI_API_KEY") !== "" || text(env, "OPENAI_BASE_URL") !== "";
+  const provider = named === "openai" || (named === "" && openaiConfigured && text(env, "GEMINI_API_KEY") === "") ? "openai" : "gemini";
+  if (named !== "" && named !== "openai" && named !== "gemini") throw new ConfigError(`unknown PROVIDER: ${named}`);
+
   const config: Config = {
-    apiKey: text(env, "GEMINI_API_KEY"),
-    model: text(env, "MODEL", "gemini-flash-lite-latest"),
-    baseURL: text(env, "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com").replace(/\/+$/, ""),
+    provider,
+    apiKey: text(env, provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY"),
+    model: text(env, "MODEL", provider === "openai" ? "" : "gemini-flash-lite-latest"),
+    baseURL: (provider === "openai"
+      ? text(env, "OPENAI_BASE_URL", "https://api.openai.com/v1")
+      : text(env, "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
+    ).replace(/\/+$/, ""),
     contextURL: text(env, "CONTEXT_URL"),
     origins: new Set(
       text(env, "ALLOWED_ORIGINS")
@@ -73,8 +85,11 @@ export function loadConfig(env: Env): Config {
     ratePerDay: positiveInt(env, "RATE_PER_DAY", 50),
     rateGlobalPerDay: positiveInt(env, "RATE_GLOBAL_PER_DAY", 1000),
   };
+  // A local server such as Ollama needs no key; the hosted APIs do.
+  const keyOptional = provider === "openai" && text(env, "OPENAI_BASE_URL") !== "";
   const missing = [
-    ["GEMINI_API_KEY", config.apiKey],
+    [provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY", config.apiKey || (keyOptional ? "optional" : "")],
+    ["MODEL", config.model],
     ["CONTEXT_URL", config.contextURL],
     ["ALLOWED_ORIGINS", config.origins.size > 0 ? "set" : ""],
   ]
