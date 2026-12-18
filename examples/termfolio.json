@@ -8,6 +8,10 @@
         "accent": "#89b4fa"
     },
     "maxHeight": "400px",
+    "notes": [
+        "Ada's full title is Augusta Ada King, Countess of Lovelace.",
+        "She prefers to be contacted by email, and answers within a week."
+    ],
     "commands": [
         {"name": "/projects", "description": "Introduce the projects", "prompt": "Introduce Ada Lovelace's projects: what they are and what they have in common."},
         {"name": "/contact", "description": "Contact links", "links": [

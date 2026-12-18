@@ -50,7 +50,9 @@ The keys are the attributes above (`max-input` is spelled `maxInput`), `commands
 
 Where the same setting appears twice, an attribute wins over the inline `<script type="application/json">`, which wins over the file; your page's own CSS wins over `colors`. The terminal appears once the file has loaded. If the file cannot be read, the terminal still appears with the other settings, and the reason is in the browser console. A file on another domain must be served with CORS headers.
 
-This file covers the widget only. The backend's settings stay with the backend: see [backend.md](backend.md).
+One key is read by the backend and not by the widget: `notes`, facts for the agent that are not on your pages. See [What the agent reads](backend.md#what-the-agent-reads).
+
+Otherwise this file covers the widget only. The backend's settings stay with the backend: see [backend.md](backend.md).
 
 ## Styling
 

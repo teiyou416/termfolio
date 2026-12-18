@@ -6,7 +6,7 @@ compatibility_date = "2026-01-01"
 # for it, or run `npx wrangler secret put GEMINI_API_KEY`.
 [vars]
 # Address of your site, e.g. https://alice.github.io or https://alice.github.io/blog.
-# The agent reads llms.txt from there (or the home page, if there is none), and
+# The agent reads its home page, and the "notes" in its termfolio.json, and
 # only pages of this site may call it.
 SITE_URL = "https://example.github.io"
 # Your GitHub account: lets the agent look up your public repositories. Leave empty to switch that off.

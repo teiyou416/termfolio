@@ -27,7 +27,7 @@
   <img src="assets/theme-default.png" width="760" alt="termfolio on a page: a visitor asks who Ada is and gets an answer, then asks what is in Note G; the agent calls read_page on notes.html and answers from the page.">
 </p>
 
-One `<term-folio>` element on the site you already have. The agent reads your site (`/llms.txt` if you publish one, your home page if you do not), and when a question needs more it opens one of your pages or looks up one of your GitHub repositories, showing each call as it happens. [How it works →](docs/backend.md#how-it-works)
+One `<term-folio>` element on the site you already have. The agent reads your home page, and when a question needs more it opens one of the pages it links to or looks up one of your GitHub repositories, showing each call as it happens. [How it works →](docs/backend.md#how-it-works)
 
 ## Install
 
@@ -40,7 +40,7 @@ Requires a Cloudflare account (the free plan is enough) and a [Gemini API key](h
 2. **Add the widget.** Paste this where the terminal should appear:
 
    ```html
-   <script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@0.1/widget/termfolio.js"></script>
+   <script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@0.2/widget/termfolio.js"></script>
    <term-folio config="/termfolio.json"></term-folio>
    ```
 
@@ -55,9 +55,16 @@ Requires a Cloudflare account (the free plan is enough) and a [Gemini API key](h
    }
    ```
 
-3. **Optional: publish `llms.txt`.** A plain-text file at the root of your site that says who you are gives fuller answers than the home page alone. Start from [`examples/llms.txt`](examples/llms.txt), or [`examples/jekyll/llms.txt`](examples/jekyll/llms.txt) for Jekyll.
+3. **Optional: add notes.** Facts that are not on your pages but that visitors may ask about go in the same file, and the agent reads them along with your home page. Like everything in this file, they are public.
 
-**Update:** the widget follows 0.1.x fixes by itself. For the backend, open a coding agent (Claude Code, Codex) in your backend repository and say: *"Read https://raw.githubusercontent.com/teiyou416/termfolio/main/docs/update.md and follow it to update my termfolio backend."*
+   ```json
+   "notes": [
+       "The 2026 internship was six weeks: I built a search tool for internal documents.",
+       "Open to full-time roles starting in 2028."
+   ]
+   ```
+
+**Update:** the widget follows 0.2.x fixes by itself. For the backend, open a coding agent (Claude Code, Codex) in your backend repository and say: *"Read https://raw.githubusercontent.com/teiyou416/termfolio/main/docs/update.md and follow it to update my termfolio backend."*
 
 **Other setups:** settings as HTML attributes instead of a file, the command line instead of the button, another model provider, or your own server instead of a Worker: see [widget](docs/widget.md) and [backend](docs/backend.md).
 
@@ -74,10 +81,10 @@ Colours, font and height are settings too, and the window frame can be restyled 
 ## Features
 
 - **A widget, not a template.** No framework, no build step, styles isolated in a shadow root. Works on GitHub Pages or any page you can paste HTML into.
-- **No knowledge base to maintain.** The agent answers from your site, fetched and cached by the backend.
+- **No knowledge base to maintain.** The agent answers from your pages as they are published, whatever built them. A few `notes` cover what the pages leave out.
 - **A real agent, kept fast.** Two tools, `read_page` and `github_repo`, run in parallel with a timeout, one round at most.
 - **Your own slash commands.** A command either sends a prepared question to the model or prints links directly, such as `/contact`.
-- **One settings file.** Endpoint, name, theme, colours, commands and every UI text live in `termfolio.json`.
+- **One settings file.** Endpoint, name, theme, colours, commands, notes and every UI text live in `termfolio.json`.
 - **English, Japanese and Chinese UI.** The model replies in the visitor's language regardless.
 - **Not a free LLM proxy.** The system prompt is built on the backend only; requests are limited by origin, per IP and per day, and capped in length.
 

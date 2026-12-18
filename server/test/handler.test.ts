@@ -195,12 +195,13 @@ test("picks the provider from the settings", () => {
 
 test("SITE_URL alone says where the content is and who may ask", () => {
   const config = loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "https://alice.github.io/blog" });
-  assert.equal(config.contextURL, "https://alice.github.io/blog/llms.txt");
-  assert.equal(config.contextFallbackURL, "https://alice.github.io/blog/");
+  assert.equal(config.contextURL, "https://alice.github.io/blog/");
+  assert.equal(config.notesURL, "https://alice.github.io/blog/termfolio.json");
   assert.deepEqual([...config.origins], ["https://alice.github.io"]);
-  // An explicit llms.txt address is taken at its word: no falling back to the home page.
+  // CONTEXT_URL replaces the home page; the notes still come from the site.
   const explicit = loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "https://a.test", CONTEXT_URL: "https://a.test/me.txt", ALLOWED_ORIGINS: "https://b.test/" });
-  assert.deepEqual([explicit.contextURL, explicit.contextFallbackURL, [...explicit.origins]], ["https://a.test/me.txt", "", ["https://b.test"]]);
+  assert.deepEqual([explicit.contextURL, explicit.notesURL, [...explicit.origins]], ["https://a.test/me.txt", "https://a.test/termfolio.json", ["https://b.test"]]);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "k", CONTEXT_URL: "https://a.test/me.txt", ALLOWED_ORIGINS: "https://a.test" }).notesURL, "");
   assert.throws(() => loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "alice.github.io" }), /not a web address/);
 });
 

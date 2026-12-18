@@ -1,9 +1,9 @@
 {
   "name": "termfolio-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Backend of termfolio: answers questions about a site from its llms.txt.",
+  "description": "Backend of termfolio: answers questions about a site from its own pages.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
@@ -26,7 +26,7 @@
         "description": "Your Gemini API key, from [Google AI Studio](https://aistudio.google.com/apikey). Set a spending cap there."
       },
       "SITE_URL": {
-        "description": "Address of your site, e.g. `https://alice.github.io`. The agent answers from its `llms.txt`, or from the home page if there is none."
+        "description": "Address of your site, e.g. `https://alice.github.io`. The agent answers from its home page, the pages it links to, and the `notes` in its `termfolio.json`."
       },
       "GITHUB_USER": {
         "description": "Your GitHub account name. Lets the agent look up your public repositories. Optional."

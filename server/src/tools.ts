@@ -15,7 +15,7 @@ export interface Tool {
 export class ToolError extends Error {}
 
 export interface ToolOptions {
-  /** URL of the site's llms.txt; read_page is limited to its origin. */
+  /** URL of the page the agent answers from; read_page is limited to its origin. */
   contextURL: string;
   /** GitHub account whose public repositories github_repo may look up. Empty disables the tool. */
   githubUser: string;
@@ -36,7 +36,7 @@ function compact(count: number): string {
   return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
 }
 
-/** Same-origin pages that llms.txt links to. Only these can be read. */
+/** Same-origin pages that the context links to. Only these can be read. */
 export function linkedPages(siteText: string, contextURL: string): string[] {
   const site = new URL(contextURL);
   const pages = new Set<string>();
@@ -189,7 +189,7 @@ export function createToolbox(options: ToolOptions) {
   }
 
   return {
-    /** The tools on offer for a site whose llms.txt currently reads `siteText`. */
+    /** The tools on offer for a site whose context currently reads `siteText`. */
     forSite(siteText: string): Tool[] {
       const tools: Tool[] = [];
       const pages = linkedPages(siteText, options.contextURL).slice(0, MAX_LISTED_PAGES);

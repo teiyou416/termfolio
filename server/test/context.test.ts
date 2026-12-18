@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createContextSource } from "../src/context.ts";
+import { createContextSource, notesAsContext } from "../src/context.ts";
 
 function source(responses: (() => Response)[]) {
   let now = 0;
   let fetches = 0;
   const context = createContextSource({
-    url: "https://site.test/llms.txt",
+    url: "https://site.test/facts.txt",
     ttlSeconds: 300,
     maxChars: 10,
     now: () => now,
@@ -32,37 +32,64 @@ test("keeps the stale copy when a refresh fails", async () => {
   assert.equal(await context.load(), "one");
 });
 
-test("rejects an HTML page served in place of llms.txt", async () => {
-  const { context } = source([() => new Response("<!DOCTYPE html><html></html>")]);
-  await assert.rejects(context.load(), /HTML page/);
-});
-
-function site(pages: Record<string, Response | undefined>) {
-  return createContextSource({
-    url: "https://site.test/blog/llms.txt",
-    fallbackURL: "https://site.test/blog/",
+function site(pages: Record<string, Response | undefined>, maxChars = 5000) {
+  const skipped: string[] = [];
+  const context = createContextSource({
+    url: "https://site.test/blog/",
+    notesURL: "https://site.test/blog/termfolio.json",
     ttlSeconds: 300,
-    maxChars: 5000,
+    maxChars,
     now: () => 0,
+    log: (line) => skipped.push(line),
     fetch: (async (url: string) => pages[url]?.clone() ?? new Response("gone", { status: 404 })) as typeof fetch,
   });
+  return { context, skipped };
 }
 
 const HOME = `<!DOCTYPE html><html><head><title>Ada</title></head><body><nav><a href="/blog/about/">About</a></nav>
 <main><h1>Ada Lovelace</h1><p>Mathematician.</p><a href="notes.html#top">My <b>notes</b></a>
 <a href="https://elsewhere.test/">Elsewhere</a><a href="/blog/photo.png">Photo</a><a href="/blog/">Home</a></main></body></html>`;
+const PAGE = "https://site.test/blog/";
+const NOTES = "https://site.test/blog/termfolio.json";
 
-test("reads the home page when the site has no llms.txt", async () => {
-  for (const missing of [undefined, new Response(HOME)]) {
-    const text = await site({ "https://site.test/blog/llms.txt": missing, "https://site.test/blog/": new Response(HOME) }).load();
-    assert.match(text, /^# Ada\n\nAda Lovelace\nMathematician\./);
-    assert.match(text, /- About: https:\/\/site\.test\/blog\/about\/\n- My notes: https:\/\/site\.test\/blog\/notes\.html$/);
-    assert.doesNotMatch(text, /elsewhere|photo/);
+test("reads the home page as text and same-site links", async () => {
+  const text = await site({ [PAGE]: new Response(HOME) }).context.load();
+  assert.match(text, /^# Ada\n\nAda Lovelace\nMathematician\./);
+  assert.match(text, /- About: https:\/\/site\.test\/blog\/about\/\n- My notes: https:\/\/site\.test\/blog\/notes\.html$/);
+  assert.doesNotMatch(text, /elsewhere|photo/);
+});
+
+test("adds the notes of termfolio.json to the page", async () => {
+  const json = JSON.stringify({ endpoint: "x", notes: ["Interned at  Acme:\nbuilt a search tool.", "", 7, "Looking for work in 2028."] });
+  const text = await site({ [PAGE]: new Response(HOME), [NOTES]: new Response(json) }).context.load();
+  assert.match(text, /notes\.html\n\nNotes from the site's owner[^\n]*\n- Interned at Acme: built a search tool\.\n- Looking for work in 2028\.$/);
+  assert.equal(notesAsContext('{"notes": "One fact."}').split("\n")[1], "- One fact.");
+  assert.equal(notesAsContext('{"endpoint": "x"}'), "");
+});
+
+test("answers from the page alone when the notes cannot be read", async () => {
+  const none = site({ [PAGE]: new Response(HOME) });
+  assert.doesNotMatch(await none.context.load(), /Notes from/);
+  assert.deepEqual(none.skipped, []);
+  const html = site({ [PAGE]: new Response(HOME), [NOTES]: new Response(HOME) });
+  assert.doesNotMatch(await html.context.load(), /Notes from/);
+  assert.deepEqual(html.skipped, []);
+  for (const broken of [new Response("{not json"), new Response("x", { status: 500 })]) {
+    const { context, skipped } = site({ [PAGE]: new Response(HOME), [NOTES]: broken });
+    assert.doesNotMatch(await context.load(), /Notes from/);
+    assert.equal(skipped.length, 1);
   }
 });
 
-test("prefers llms.txt, and does not fall back when it is only failing", async () => {
-  const home = new Response(HOME);
-  assert.equal(await site({ "https://site.test/blog/llms.txt": new Response("FACTS"), "https://site.test/blog/": home }).load(), "FACTS");
-  await assert.rejects(site({ "https://site.test/blog/llms.txt": new Response("x", { status: 500 }), "https://site.test/blog/": home }).load(), /status 500/);
+test("keeps the notes when the page is longer than the limit", async () => {
+  const json = JSON.stringify({ notes: ["KEEP"] });
+  const text = await site({ [PAGE]: new Response("x".repeat(500)), [NOTES]: new Response(json) }, 200).context.load();
+  assert.ok(text.length <= 200);
+  assert.match(text, /- KEEP$/);
+});
+
+test("uses a plain-text context as it is, and fails when the page fails", async () => {
+  assert.equal(await site({ [PAGE]: new Response("# Facts\nAda.") }).context.load(), "# Facts\nAda.");
+  await assert.rejects(site({ [PAGE]: new Response("x", { status: 500 }) }).context.load(), /status 500/);
+  await assert.rejects(site({}).context.load(), /status 404/);
 });

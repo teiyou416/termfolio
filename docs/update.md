@@ -11,7 +11,7 @@ You can also follow them by hand.
 
 | Part | Where it lives | How it updates |
 |---|---|---|
-| Widget | your site's HTML loads it from a CDN | by itself, if the address says `@0.1` (see step 6) |
+| Widget | your site's HTML loads it from a CDN | by itself within a minor version, such as `@0.2` (see step 6) |
 | Backend | a repository in your GitHub account, created by the Deploy to Cloudflare button | steps 1 to 5 |
 
 The backend repository holds the contents of termfolio's `server/` folder at its top
@@ -66,7 +66,7 @@ level, plus your settings in `wrangler.toml`.
 
    `403` is the expected answer: the Worker is running and refuses requests that do not come from the owner's site. Ask the owner to try one question on their site.
 
-6. **Widget.** In the site's HTML, the script address should end in `termfolio@0.1/widget/termfolio.js`. That follows fixes within 0.1 automatically. If it names an exact version (`@v0.1.0`) or `@main`, offer to change it. A new minor version (0.2 and later) can change how the terminal looks or what `termfolio.json` accepts: read its release notes before changing the number.
+6. **Widget.** In the site's HTML, the script address names a minor version, as in `termfolio@0.2/widget/termfolio.js`, and follows the fixes within it automatically. If it names an older minor version, an exact version (`@v0.1.0`) or `@main`, offer to change it to the minor version of the release you just installed, after reading that release's notes for changes to the widget.
 
 ## Self-hosted backends
 

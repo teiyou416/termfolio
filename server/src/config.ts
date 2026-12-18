@@ -5,10 +5,10 @@ export interface Config {
   apiKey: string;
   model: string;
   baseURL: string;
-  /** Where the site publishes its llms.txt, the agent's knowledge base. */
+  /** The page the agent answers from: the site's home page, unless CONTEXT_URL names another address. */
   contextURL: string;
-  /** Page to read instead when the site has no llms.txt (its home page); empty for none. */
-  contextFallbackURL: string;
+  /** The site's termfolio.json, read for its "notes"; empty without SITE_URL. */
+  notesURL: string;
   /** Page origins allowed to call the endpoint, e.g. https://alice.github.io */
   origins: Set<string>;
   maxInputChars: number;
@@ -58,7 +58,8 @@ function siteURL(env: Env): URL | undefined {
 }
 
 export function loadConfig(env: Env): Config {
-  // SITE_URL alone is enough: llms.txt is looked for next to it, and its origin may call the endpoint.
+  // SITE_URL alone is enough: its home page and the notes in its termfolio.json are what the agent
+  // knows, and its origin may call the endpoint.
   // CONTEXT_URL and ALLOWED_ORIGINS override either part.
   const site = siteURL(env);
   const siteFolder = site ? new URL(site.pathname.endsWith("/") ? site.href : `${site.href}/`) : undefined;
@@ -77,8 +78,8 @@ export function loadConfig(env: Env): Config {
       ? text(env, "OPENAI_BASE_URL", "https://api.openai.com/v1")
       : text(env, "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
     ).replace(/\/+$/, ""),
-    contextURL: explicitContext || (siteFolder ? new URL("llms.txt", siteFolder).href : ""),
-    contextFallbackURL: explicitContext === "" && siteFolder ? siteFolder.href : "",
+    contextURL: explicitContext || (siteFolder?.href ?? ""),
+    notesURL: text(env, "NOTES_URL") || (siteFolder ? new URL("termfolio.json", siteFolder).href : ""),
     origins: new Set(
       text(env, "ALLOWED_ORIGINS", site?.origin ?? "")
         .split(",")

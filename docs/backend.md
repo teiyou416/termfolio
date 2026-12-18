@@ -8,12 +8,12 @@ Settings, model providers, self-hosting, tools, the protocol, and what stands be
 browser  <term-folio>                        widget/termfolio.js
    │  POST /api/chat {lang, messages}        ← text/event-stream
 backend  Cloudflare Worker                   server/
-   │  system prompt = rules + your llms.txt (fetched from your site, cached)
+   │  system prompt = rules + your home page + your notes (fetched from your site, cached)
    │  tools: read_page, github_repo
 model API (Gemini, or anything OpenAI-compatible)
 ```
 
-Most questions are answered from `llms.txt` in a single model call. When a visitor asks for something `llms.txt` only points to, the model calls a tool, the backend runs it, and the model answers from the result:
+Many questions are answered from the home page and the notes in a single model call. When a visitor asks for something the home page only links to, the model calls a tool, the backend runs it, and the model answers from the result:
 
 ```
 > How do I install Graze?
@@ -26,12 +26,23 @@ The system prompt is built on the backend only. The browser can send visitor and
 
 ## What the agent reads
 
-Without an `llms.txt` the agent knows what your home page says, and can open the pages it links to. For fuller and more reliable answers, publish a plain-text `llms.txt` at the root of your site that says who you are: bio, education, work, projects, publications, contact. The backend picks it up by itself within a few minutes.
+Two things, both fetched from your site and cached for a few minutes:
 
-- Jekyll (including GitHub Pages): start from [`examples/jekyll/llms.txt`](../examples/jekyll/llms.txt).
-- Anything else: see [`examples/llms.txt`](../examples/llms.txt) for the shape.
+- **Your home page**, reduced to its text and a list of the pages of your site that it links to. The model can open those pages with `read_page` when a question needs them. This works the same for a site built with Jekyll, Hugo, a framework, or by hand: only the published HTML matters.
+- **The `notes` in your `termfolio.json`**, if the file is at the root of `SITE_URL`: facts that are not on your pages but that visitors may ask about.
+
+  ```json
+  "notes": [
+      "The 2026 internship was six weeks: I built a search tool for internal documents.",
+      "My name in Japanese is 程 燁 (てい よう)."
+  ]
+  ```
+
+  At most 30 notes of 600 characters each are used. A missing or unreadable file is not an error: the agent answers from the page alone, and the reason is in the backend's log.
 
 Everything the agent reads is public, and everything in it may be repeated to visitors.
+
+To answer from a text you write yourself instead of the home page, point `CONTEXT_URL` at it. A plain-text file is used as it is, and its same-site links are the pages `read_page` may open.
 
 ## Settings
 
@@ -39,8 +50,9 @@ Set in `wrangler.toml` under `[vars]` (or as environment variables when self-hos
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SITE_URL` | required | Address of your site. `llms.txt` is looked for there, the home page is read if it is missing, and the site's origin may call the endpoint |
-| `CONTEXT_URL` | `SITE_URL` + `llms.txt` | Exact URL of your `llms.txt`, if it lives elsewhere. Setting it switches the home-page fallback off |
+| `SITE_URL` | required | Address of your site. Its home page and the `notes` of its `termfolio.json` are what the agent knows, and its origin may call the endpoint |
+| `CONTEXT_URL` | `SITE_URL` | Address to answer from instead of the home page: another page, or a plain-text file you write |
+| `NOTES_URL` | `SITE_URL` + `termfolio.json` | Address of the JSON file with the `notes`, if it is not at the root of the site |
 | `ALLOWED_ORIGINS` | origin of `SITE_URL` | Origins that may call the endpoint, comma separated. Set it when the site answers on more than one, such as with and without `www` |
 | `PROVIDER` | from the keys present | `gemini` or `openai` |
 | `GEMINI_API_KEY` | required for `gemini` | Secret |
@@ -50,8 +62,8 @@ Set in `wrangler.toml` under `[vars]` (or as environment variables when self-hos
 | `MAX_INPUT_CHARS` | `500` | Longest question |
 | `MAX_MESSAGES` | `20` | Most turns of history accepted per request |
 | `MAX_OUTPUT_TOKENS` | `1024` | Output cap per answer |
-| `MAX_CONTEXT_CHARS` | `60000` | `llms.txt` is cut off after this many characters |
-| `CONTEXT_TTL_SECONDS` | `300` | How long `llms.txt` is cached |
+| `MAX_CONTEXT_CHARS` | `60000` | The page is cut off so that page and notes stay within this many characters |
+| `CONTEXT_TTL_SECONDS` | `300` | How long the page and the notes are cached |
 | `TOOLS` | `read_page,github_repo` | Tools to offer; `none` switches them all off |
 | `GITHUB_USER` | empty | Account whose public repositories `github_repo` may look up. Empty switches that tool off |
 | `GITHUB_TOKEN` | empty | Optional secret. Without it GitHub allows only 60 lookups an hour from one address, which Workers share with others |
@@ -106,14 +118,14 @@ On a single Node process the daily limits are exact, unlike on Workers.
 
 | Tool | What it does | Limits |
 |---|---|---|
-| `read_page(url)` | Reads a page of your site as plain text | Only pages on the same origin as `llms.txt` **and linked from it** (the first 50 links). Add a link to `llms.txt` to make a page readable; leave it out to keep the agent away. Without `llms.txt`: the first 30 pages the home page links to |
+| `read_page(url)` | Reads a page of your site as plain text | Only pages of your site **that the home page links to** (the first 30), or that a note names by its full address. A page nothing links to stays out of the agent's reach |
 | `github_repo(name)` | Description, stars, language, last push and README of a repository | Only public repositories of `GITHUB_USER` |
 
-`read_page` is offered only if `llms.txt` links to at least one page of the site, and `github_repo` only if `GITHUB_USER` is set.
+`read_page` is offered only if the home page links to at least one page of the site, and `github_repo` only if `GITHUB_USER` is set.
 
 Kept fast on purpose:
 
-- The model is told to answer from `llms.txt` directly whenever that is enough.
+- The model is told to answer from the home page and the notes directly whenever that is enough.
 - One round of tool calls per question. The calls of that round run in parallel, then the model must answer.
 - Each tool has a timeout. If one is too slow the model answers without it and says so.
 - Results are cached.
@@ -171,4 +183,4 @@ python3 -m http.server 4100
 # http://localhost:4100/examples/
 ```
 
-Ask the demo "what does Note G cover?" to see a tool call: the answer is on `examples/notes.html`, which `examples/llms.txt` only links to.
+Ask the demo "what does Note G cover?" to see a tool call: the answer is on `examples/notes.html`, which the demo page only links to.
