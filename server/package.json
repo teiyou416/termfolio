@@ -1,0 +1,22 @@
+{
+  "name": "termfolio-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend of termfolio: answers questions about a site from its llms.txt.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}

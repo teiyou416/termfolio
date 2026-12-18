@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run dev`. These override [vars] in wrangler.toml locally.
+GEMINI_API_KEY=your-key
+CONTEXT_URL=http://localhost:4100/examples/llms.txt
+ALLOWED_ORIGINS=http://localhost:4100

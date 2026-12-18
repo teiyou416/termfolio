@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>termfolio demo</title>
+<style>
+    body { max-width: 760px; margin: 40px auto; padding: 0 16px; font: 16px/1.6 system-ui, sans-serif; }
+    h2 { margin-top: 48px; }
+</style>
+<script type="module" src="../widget/termfolio.js"></script>
+</head>
+<body>
+<h1>Ada Lovelace</h1>
+
+<!-- The backend from server/ runs on port 8787 with `npm run dev`. -->
+<term-folio endpoint="http://localhost:8787/api/chat" name="Ada Agent" owner="Ada Lovelace" context-url="llms.txt">
+    <script type="application/json">
+    {
+        "commands": [
+            {"name": "/projects", "description": "Introduce the projects", "prompt": "Introduce Ada Lovelace's projects: what they are and what they have in common."},
+            {"name": "/contact", "description": "Contact links", "links": [
+                {"label": "Email", "text": "ada(at)example.org", "url": "mailto:ada@example.org"},
+                {"label": "GitHub", "text": "github.com/example", "url": "https://github.com/example"}
+            ]}
+        ]
+    }
+    </script>
+</term-folio>
+
+<p>Mathematician and writer. The terminal above answers questions about this page's owner from the site's <a href="llms.txt">llms.txt</a>.</p>
+
+<h2>theme="win98"</h2>
+<term-folio theme="win98" lang="ja" endpoint="http://localhost:8787/api/chat" name="Ada Agent" owner="Ada Lovelace" context-url="llms.txt"></term-folio>
+</body>
+</html>

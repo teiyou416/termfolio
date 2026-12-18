@@ -1,0 +1,20 @@
+name = "termfolio"
+main = "src/worker.ts"
+compatibility_date = "2026-01-01"
+
+# Non-secret settings. The API key is a secret: `npx wrangler secret put GEMINI_API_KEY`.
+[vars]
+# Where your site publishes its llms.txt.
+CONTEXT_URL = "https://example.github.io/llms.txt"
+# Origins of the pages that embed the widget, comma separated, without a trailing slash.
+ALLOWED_ORIGINS = "https://example.github.io"
+MODEL = "gemini-flash-lite-latest"
+
+# Questions per visitor IP per minute, counted across all instances of the Worker.
+[[ratelimits]]
+name = "CLIENT_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[observability]
+enabled = true
