@@ -89,5 +89,5 @@ const server = createServer(async (incoming, outgoing) => {
 });
 
 server.listen(port, host, () => {
-  log(`termfolio listening on ${host}:${port} (${config.provider}, model ${config.model}, context ${config.contextURL})`);
+  log(`termfolio listening on ${host}:${port} (${config.provider}, model ${config.model}, context ${config.contextURL}${config.contextFallbackURL ? ` or ${config.contextFallbackURL}` : ""})`);
 });

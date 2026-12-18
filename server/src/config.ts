@@ -7,6 +7,8 @@ export interface Config {
   baseURL: string;
   /** Where the site publishes its llms.txt, the agent's knowledge base. */
   contextURL: string;
+  /** Page to read instead when the site has no llms.txt (its home page); empty for none. */
+  contextFallbackURL: string;
   /** Page origins allowed to call the endpoint, e.g. https://alice.github.io */
   origins: Set<string>;
   maxInputChars: number;
@@ -42,7 +44,25 @@ function positiveInt(env: Env, key: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/** SITE_URL as a URL, or undefined when it is unset. */
+function siteURL(env: Env): URL | undefined {
+  const value = text(env, "SITE_URL");
+  if (value === "") return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" || url.protocol === "https:") return url;
+  } catch {
+    // reported below
+  }
+  throw new ConfigError(`SITE_URL is not a web address: ${value}`);
+}
+
 export function loadConfig(env: Env): Config {
+  // SITE_URL alone is enough: llms.txt is looked for next to it, and its origin may call the endpoint.
+  // CONTEXT_URL and ALLOWED_ORIGINS override either part.
+  const site = siteURL(env);
+  const siteFolder = site ? new URL(site.pathname.endsWith("/") ? site.href : `${site.href}/`) : undefined;
+  const explicitContext = text(env, "CONTEXT_URL");
   // PROVIDER is optional: an OpenAI-style key or base URL without a Gemini key means "openai".
   const named = text(env, "PROVIDER").toLowerCase();
   const openaiConfigured = text(env, "OPENAI_API_KEY") !== "" || text(env, "OPENAI_BASE_URL") !== "";
@@ -57,9 +77,10 @@ export function loadConfig(env: Env): Config {
       ? text(env, "OPENAI_BASE_URL", "https://api.openai.com/v1")
       : text(env, "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
     ).replace(/\/+$/, ""),
-    contextURL: text(env, "CONTEXT_URL"),
+    contextURL: explicitContext || (siteFolder ? new URL("llms.txt", siteFolder).href : ""),
+    contextFallbackURL: explicitContext === "" && siteFolder ? siteFolder.href : "",
     origins: new Set(
-      text(env, "ALLOWED_ORIGINS")
+      text(env, "ALLOWED_ORIGINS", site?.origin ?? "")
         .split(",")
         .map((origin) => origin.trim().replace(/\/+$/, ""))
         .filter(Boolean),
@@ -90,8 +111,7 @@ export function loadConfig(env: Env): Config {
   const missing = [
     [provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY", config.apiKey || (keyOptional ? "optional" : "")],
     ["MODEL", config.model],
-    ["CONTEXT_URL", config.contextURL],
-    ["ALLOWED_ORIGINS", config.origins.size > 0 ? "set" : ""],
+    ["SITE_URL (or CONTEXT_URL and ALLOWED_ORIGINS)", config.contextURL !== "" && config.origins.size > 0 ? "set" : ""],
   ]
     .filter(([, value]) => !value)
     .map(([key]) => key);

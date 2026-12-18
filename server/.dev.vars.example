@@ -1,5 +1,4 @@
-# Copy to .dev.vars for `npm run dev`. These override [vars] in wrangler.toml locally.
-GEMINI_API_KEY=your-key
-CONTEXT_URL=http://localhost:4100/examples/llms.txt
-ALLOWED_ORIGINS=http://localhost:4100
-GITHUB_USER=your-github-account
+# Secrets. The Deploy to Cloudflare page asks for each name listed here.
+# For local development copy this file to .dev.vars; lines added there
+# (for example SITE_URL=http://localhost:4100/examples/) override wrangler.toml.
+GEMINI_API_KEY=

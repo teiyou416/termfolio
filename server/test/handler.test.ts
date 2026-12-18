@@ -193,10 +193,21 @@ test("picks the provider from the settings", () => {
   assert.deepEqual([local.provider, local.apiKey, local.baseURL], ["openai", "", "http://localhost:11434/v1"]);
 });
 
+test("SITE_URL alone says where the content is and who may ask", () => {
+  const config = loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "https://alice.github.io/blog" });
+  assert.equal(config.contextURL, "https://alice.github.io/blog/llms.txt");
+  assert.equal(config.contextFallbackURL, "https://alice.github.io/blog/");
+  assert.deepEqual([...config.origins], ["https://alice.github.io"]);
+  // An explicit llms.txt address is taken at its word: no falling back to the home page.
+  const explicit = loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "https://a.test", CONTEXT_URL: "https://a.test/me.txt", ALLOWED_ORIGINS: "https://b.test/" });
+  assert.deepEqual([explicit.contextURL, explicit.contextFallbackURL, [...explicit.origins]], ["https://a.test/me.txt", "", ["https://b.test"]]);
+  assert.throws(() => loadConfig({ GEMINI_API_KEY: "k", SITE_URL: "alice.github.io" }), /not a web address/);
+});
+
 test("refuses to start without the required settings", () => {
   assert.throws(() => loadConfig({ GEMINI_API_KEY: "k" }), (error: unknown) => {
     assert.ok(error instanceof ConfigError);
-    assert.match(error.message, /CONTEXT_URL, ALLOWED_ORIGINS/);
+    assert.match(error.message, /SITE_URL/);
     return true;
   });
   assert.throws(() => loadConfig({ OPENAI_API_KEY: "k", CONTEXT_URL: "u", ALLOWED_ORIGINS: "o" }), /missing configuration: MODEL/);

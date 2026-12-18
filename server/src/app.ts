@@ -20,6 +20,7 @@ export function createApp(config: Config, platform: Platform) {
     provider: config.provider === "openai" ? openaiProvider(model) : geminiProvider(model),
     context: createContextSource({
       url: config.contextURL,
+      fallbackURL: config.contextFallbackURL,
       ttlSeconds: config.contextTTLSeconds,
       maxChars: config.maxContextChars,
       fetch,

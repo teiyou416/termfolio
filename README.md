@@ -4,8 +4,7 @@ A coding-agent style terminal for your personal site. Visitors ask questions abo
 
 - **A widget, not a template.** One `<term-folio>` element on the site you already have. No framework, no build step, styles isolated in a shadow root.
 - **Works with GitHub Pages.** The backend is a small Cloudflare Worker, so a static site is enough. It also runs under Node on your own server.
-- **No knowledge base to maintain.** The agent reads `/llms.txt`, which your site generator builds from the data it already has.
-
+- **No knowledge base to maintain.** The agent reads your site: `/llms.txt` if you publish one, your home page if you do not.
 - **A real agent, kept fast.** The model can decide to read a page of your site or look up one of your repositories, and the terminal shows each call as it happens. One round of tools at most, so an answer never takes long.
 
 > Status: early; see [Roadmap](#roadmap).
@@ -35,44 +34,43 @@ The system prompt is built on the backend only. The browser can send visitor and
 
 ## Setup
 
-### 1. Publish `llms.txt` on your site
+Two steps. You need a Cloudflare account (the free plan is enough) and a [Gemini API key](https://aistudio.google.com/apikey).
 
-A plain-text file at the root of your site that says who you are: bio, education, work, projects, publications, contact. Write it by hand, or generate it:
+### 1. Deploy the backend
 
-- Jekyll (including GitHub Pages): start from [`examples/jekyll/llms.txt`](examples/jekyll/llms.txt).
-- Anything else: see [`examples/llms.txt`](examples/llms.txt) for the shape.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/teiyou416/termfolio/tree/main/server)
 
-Everything in it is public, and everything in it may be repeated to visitors.
+The page asks for your key and for `SITE_URL`, the address of your site (for example `https://alice.github.io`). When it finishes it shows the Worker's URL; the endpoint is that URL plus `/api/chat`.
 
-### 2. Deploy the backend
-
-You need a Cloudflare account (the free plan is enough) and a [Gemini API key](https://aistudio.google.com/).
+Prefer the command line?
 
 ```sh
-cd server
+git clone https://github.com/teiyou416/termfolio && cd termfolio/server
 npm install
-```
-
-Edit `wrangler.toml`: set `CONTEXT_URL` to your `llms.txt`, `ALLOWED_ORIGINS` to the origin of your site and `GITHUB_USER` to your GitHub account. Then:
-
-```sh
+# set SITE_URL in wrangler.toml, then:
 npx wrangler secret put GEMINI_API_KEY
 npm run deploy
 ```
 
-Wrangler prints the Worker's URL; the endpoint is that URL plus `/api/chat`.
-
 To use another model provider, or your own server instead of a Worker, see [Model providers](#model-providers) and [Self-hosting](#self-hosting).
 
-### 3. Add the widget
+### 2. Add the widget
 
-Copy `widget/termfolio.js` to your site and add:
+Paste this where the terminal should appear:
 
 ```html
-<script type="module" src="/assets/termfolio.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@main/widget/termfolio.js"></script>
 
 <term-folio endpoint="https://termfolio.YOUR-SUBDOMAIN.workers.dev/api/chat"
-            name="Ada Agent" owner="Ada Lovelace">
+            name="Ada Agent" owner="Ada Lovelace"></term-folio>
+```
+
+That is all. If you would rather not load a script from a CDN, copy [`widget/termfolio.js`](widget/termfolio.js) to your site and point `src` at your copy.
+
+Slash commands are optional and go in a child element:
+
+```html
+<term-folio endpoint="..." name="Ada Agent" owner="Ada Lovelace">
   <script type="application/json">
   {
     "commands": [
@@ -86,6 +84,15 @@ Copy `widget/termfolio.js` to your site and add:
   </script>
 </term-folio>
 ```
+
+### Better answers: publish `llms.txt`
+
+Without it the agent knows what your home page says, and can open the pages it links to. For fuller and more reliable answers, publish a plain-text `llms.txt` at the root of your site that says who you are: bio, education, work, projects, publications, contact. The backend picks it up by itself within a few minutes.
+
+- Jekyll (including GitHub Pages): start from [`examples/jekyll/llms.txt`](examples/jekyll/llms.txt).
+- Anything else: see [`examples/llms.txt`](examples/llms.txt) for the shape.
+
+Everything the agent reads is public, and everything in it may be repeated to visitors.
 
 ## Widget reference
 
@@ -114,8 +121,9 @@ Set in `wrangler.toml` under `[vars]` (or as environment variables when self-hos
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CONTEXT_URL` | required | URL of your `llms.txt` |
-| `ALLOWED_ORIGINS` | required | Origins that may call the endpoint, comma separated |
+| `SITE_URL` | required | Address of your site. `llms.txt` is looked for there, the home page is read if it is missing, and the site's origin may call the endpoint |
+| `CONTEXT_URL` | `SITE_URL` + `llms.txt` | Exact URL of your `llms.txt`, if it lives elsewhere. Setting it switches the home-page fallback off |
+| `ALLOWED_ORIGINS` | origin of `SITE_URL` | Origins that may call the endpoint, comma separated. Set it when the site answers on more than one, such as with and without `www` |
 | `PROVIDER` | from the keys present | `gemini` or `openai` |
 | `GEMINI_API_KEY` | required for `gemini` | Secret |
 | `OPENAI_API_KEY` | required for `openai` | Secret. May be empty when `OPENAI_BASE_URL` points at a server that needs none |
@@ -162,7 +170,7 @@ The same backend runs under Node 24 or newer, with no build step and no runtime 
 
 ```sh
 cd server
-GEMINI_API_KEY=... CONTEXT_URL=https://example.org/llms.txt ALLOWED_ORIGINS=https://example.org npm start
+GEMINI_API_KEY=... SITE_URL=https://example.org npm start
 ```
 
 Two more settings apply here:
@@ -180,7 +188,7 @@ On a single Node process the daily limits are exact, unlike on Workers.
 
 | Tool | What it does | Limits |
 |---|---|---|
-| `read_page(url)` | Reads a page of your site as plain text | Only pages on the same origin as `llms.txt` **and linked from it** (the first 50 links). Add a link to `llms.txt` to make a page readable; leave it out to keep the agent away |
+| `read_page(url)` | Reads a page of your site as plain text | Only pages on the same origin as `llms.txt` **and linked from it** (the first 50 links). Add a link to `llms.txt` to make a page readable; leave it out to keep the agent away. Without `llms.txt`: the first 30 pages the home page links to |
 | `github_repo(name)` | Description, stars, language, last push and README of a repository | Only public repositories of `GITHUB_USER` |
 
 `read_page` is offered only if `llms.txt` links to at least one page of the site, and `github_repo` only if `GITHUB_USER` is set.
@@ -234,7 +242,7 @@ cd server
 npm install
 npm test             # unit tests, no network or key needed
 npm run typecheck
-cp .dev.vars.example .dev.vars    # then put your key in it
+cp .dev.vars.example .dev.vars    # then put your key in it, and SITE_URL=http://localhost:4100/examples/
 npm run dev          # the Worker on http://localhost:8787
 ```
 
