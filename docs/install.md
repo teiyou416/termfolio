@@ -99,7 +99,7 @@ the Deploy to Cloudflare button.
 
    The stream should contain `data: {"text": ...}` events and end with `data: [DONE]`. If it contains `{"error": "unavailable"}`, the model API refused the request: check the key name, the model name and the provider's region limits ([known limitations](backend.md#known-limitations)), and look at `npx wrangler tail` while repeating the call.
 
-7. **Add the widget to the site.** In the site's repository, find the page that should show the terminal and where it takes plain HTML. Ask the owner which page if it is not clear. Paste the following there, using the minor version of the release you installed (for `v0.2.0`, `@0.2`):
+7. **Add the widget to the site.** In the site's repository, find the page that should show the terminal and where it takes plain HTML. Ask the owner which page if it is not clear. Paste the following there. The address names a minor version of the widget, `@0.2`; the widget did not change in `v0.3.0`, so keep it unless the release notes of a newer release say otherwise:
 
    ```html
    <script type="module" src="https://cdn.jsdelivr.net/gh/teiyou416/termfolio@0.2/widget/termfolio.js"></script>

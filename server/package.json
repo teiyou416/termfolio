@@ -1,6 +1,6 @@
 {
   "name": "termfolio-server",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Backend of termfolio: answers questions about a site from its own pages.",
