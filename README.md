@@ -10,7 +10,7 @@
   <a href="https://github.com/teiyou416/termfolio/releases"><img src="https://img.shields.io/github/v/release/teiyou416/termfolio?labelColor=333333&color=666666" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/site-GitHub%20Pages%20%C2%B7%20any%20HTML-666666?labelColor=333333" alt="Works with GitHub Pages and any HTML site">
   <img src="https://img.shields.io/badge/backend-Cloudflare%20Workers%20%C2%B7%20Node-666666?labelColor=333333" alt="Backend: Cloudflare Workers or Node">
-  <img src="https://img.shields.io/badge/models-Gemini%20%C2%B7%20OpenAI--compatible-666666?labelColor=333333" alt="Models: Gemini or OpenAI-compatible">
+  <img src="https://img.shields.io/badge/models-Gemini%20%C2%B7%20Claude%20%C2%B7%20OpenAI--compatible-666666?labelColor=333333" alt="Models: Gemini, Claude or OpenAI-compatible">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-666666?labelColor=333333" alt="MIT License"></a>
 </p>
 
@@ -20,6 +20,7 @@
   <a href="#features">features</a> ·
   <a href="docs/widget.md">widget</a> ·
   <a href="docs/backend.md">backend</a> ·
+  <a href="docs/install.md">agent install</a> ·
   <a href="docs/update.md">update</a>
 </p>
 
@@ -31,7 +32,7 @@ One `<term-folio>` element on the site you already have. The agent reads your ho
 
 ## Install
 
-Requires a Cloudflare account (the free plan is enough) and a [Gemini API key](https://aistudio.google.com/apikey).
+Requires a Cloudflare account (the free plan is enough) and an API key from a model provider. The button below asks for a [Gemini API key](https://aistudio.google.com/apikey); to use Claude or an OpenAI-compatible service instead, see [model providers](docs/backend.md#model-providers).
 
 1. **Deploy the backend.** Click the button and fill in your key and `SITE_URL`, the address of your site. When it finishes it shows the Worker's URL.
 
@@ -63,6 +64,12 @@ Requires a Cloudflare account (the free plan is enough) and a [Gemini API key](h
        "Open to full-time roles starting in 2028."
    ]
    ```
+
+**Let your coding agent do it:** open Claude Code, Codex or a similar agent in your site's repository and paste this. The agent asks you a few questions, sets up the backend and the widget, and asks before it deploys. You enter your API key yourself, so it never reaches the chat. [What it does →](docs/install.md)
+
+```text
+Read https://raw.githubusercontent.com/teiyou416/termfolio/main/docs/install.md and follow it to install termfolio on my site.
+```
 
 **Update:** the widget follows 0.2.x fixes by itself. For the backend, open a coding agent (Claude Code, Codex) in your backend repository and say: *"Read https://raw.githubusercontent.com/teiyou416/termfolio/main/docs/update.md and follow it to update my termfolio backend."*
 
@@ -96,6 +103,6 @@ Colours, font and height are settings too, and the window frame can be restyled 
 
 - **[Widget](docs/widget.md):** [attributes](docs/widget.md#attributes) · [settings file](docs/widget.md#one-settings-file) · [styling](docs/widget.md#styling)
 - **[Backend](docs/backend.md):** [settings](docs/backend.md#settings) · [model providers](docs/backend.md#model-providers) · [self-hosting](docs/backend.md#self-hosting) · [tools](docs/backend.md#tools) · [protocol](docs/backend.md#protocol) · [limitations](docs/backend.md#known-limitations) · [development](docs/backend.md#development)
-- **[Updating](docs/update.md)** · **[Examples](examples/)**
+- **[Installing with an agent](docs/install.md)** · **[Updating](docs/update.md)** · **[Examples](examples/)**
 
 termfolio is an independent project and is not affiliated with any AI vendor. MIT License.
