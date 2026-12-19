@@ -1,7 +1,7 @@
 /** Settings of one termfolio backend, read from environment variables. */
 export interface Config {
   /** Which API the model is reached through. */
-  provider: "gemini" | "openai";
+  provider: "gemini" | "openai" | "anthropic";
   apiKey: string;
   model: string;
   baseURL: string;
@@ -31,6 +31,25 @@ export interface Config {
 }
 
 export class ConfigError extends Error {}
+
+const PROVIDERS: Config["provider"][] = ["gemini", "anthropic", "openai"];
+
+const PROVIDER_SETTINGS: Record<Config["provider"], { keyName: string; baseURLName: string; defaultBaseURL: string; defaultModel: string }> = {
+  gemini: {
+    keyName: "GEMINI_API_KEY",
+    baseURLName: "GEMINI_BASE_URL",
+    defaultBaseURL: "https://generativelanguage.googleapis.com",
+    defaultModel: "gemini-flash-lite-latest",
+  },
+  anthropic: {
+    keyName: "ANTHROPIC_API_KEY",
+    baseURLName: "ANTHROPIC_BASE_URL",
+    defaultBaseURL: "https://api.anthropic.com",
+    defaultModel: "claude-haiku-5-5",
+  },
+  // Any OpenAI-compatible API, so there is no sensible default model.
+  openai: { keyName: "OPENAI_API_KEY", baseURLName: "OPENAI_BASE_URL", defaultBaseURL: "https://api.openai.com/v1", defaultModel: "" },
+};
 
 type Env = Record<string, unknown>;
 
@@ -64,20 +83,23 @@ export function loadConfig(env: Env): Config {
   const site = siteURL(env);
   const siteFolder = site ? new URL(site.pathname.endsWith("/") ? site.href : `${site.href}/`) : undefined;
   const explicitContext = text(env, "CONTEXT_URL");
-  // PROVIDER is optional: an OpenAI-style key or base URL without a Gemini key means "openai".
+  // PROVIDER is optional. Without it the provider follows the keys present: Gemini first, then
+  // Anthropic, then an OpenAI-style key or base URL; with none of them it is Gemini.
   const named = text(env, "PROVIDER").toLowerCase();
+  if (named !== "" && !PROVIDERS.includes(named as Config["provider"])) {
+    throw new ConfigError(`unknown PROVIDER: ${named} (use ${PROVIDERS.join(", ")})`);
+  }
   const openaiConfigured = text(env, "OPENAI_API_KEY") !== "" || text(env, "OPENAI_BASE_URL") !== "";
-  const provider = named === "openai" || (named === "" && openaiConfigured && text(env, "GEMINI_API_KEY") === "") ? "openai" : "gemini";
-  if (named !== "" && named !== "openai" && named !== "gemini") throw new ConfigError(`unknown PROVIDER: ${named}`);
+  const provider: Config["provider"] =
+    (named as Config["provider"]) ||
+    (text(env, "GEMINI_API_KEY") !== "" ? "gemini" : text(env, "ANTHROPIC_API_KEY") !== "" ? "anthropic" : openaiConfigured ? "openai" : "gemini");
+  const settings = PROVIDER_SETTINGS[provider];
 
   const config: Config = {
     provider,
-    apiKey: text(env, provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY"),
-    model: text(env, "MODEL", provider === "openai" ? "" : "gemini-flash-lite-latest"),
-    baseURL: (provider === "openai"
-      ? text(env, "OPENAI_BASE_URL", "https://api.openai.com/v1")
-      : text(env, "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
-    ).replace(/\/+$/, ""),
+    apiKey: text(env, settings.keyName),
+    model: text(env, "MODEL", settings.defaultModel),
+    baseURL: text(env, settings.baseURLName, settings.defaultBaseURL).replace(/\/+$/, ""),
     contextURL: explicitContext || (siteFolder?.href ?? ""),
     notesURL: text(env, "NOTES_URL") || (siteFolder ? new URL("termfolio.json", siteFolder).href : ""),
     origins: new Set(
@@ -110,7 +132,7 @@ export function loadConfig(env: Env): Config {
   // A local server such as Ollama needs no key; the hosted APIs do.
   const keyOptional = provider === "openai" && text(env, "OPENAI_BASE_URL") !== "";
   const missing = [
-    [provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY", config.apiKey || (keyOptional ? "optional" : "")],
+    [settings.keyName, config.apiKey || (keyOptional ? "optional" : "")],
     ["MODEL", config.model],
     ["SITE_URL (or CONTEXT_URL and ALLOWED_ORIGINS)", config.contextURL !== "" && config.origins.size > 0 ? "set" : ""],
   ]

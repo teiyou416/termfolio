@@ -1,3 +1,4 @@
+import { anthropicProvider } from "./anthropic.ts";
 import type { Config } from "./config.ts";
 import { createContextSource } from "./context.ts";
 import { geminiProvider } from "./gemini.ts";
@@ -17,7 +18,7 @@ export function createApp(config: Config, platform: Platform) {
   const { fetch } = platform;
   const model = { apiKey: config.apiKey, model: config.model, baseURL: config.baseURL, fetch };
   return createHandler(config, {
-    provider: config.provider === "openai" ? openaiProvider(model) : geminiProvider(model),
+    provider: { gemini: geminiProvider, anthropic: anthropicProvider, openai: openaiProvider }[config.provider](model),
     context: createContextSource({
       url: config.contextURL,
       notesURL: config.notesURL,

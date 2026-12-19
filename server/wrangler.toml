@@ -4,6 +4,8 @@ compatibility_date = "2026-01-01"
 
 # Non-secret settings. The API key is a secret: the Deploy to Cloudflare page asks
 # for it, or run `npx wrangler secret put GEMINI_API_KEY`.
+# For Claude or an OpenAI-compatible API, set PROVIDER and MODEL below and add
+# ANTHROPIC_API_KEY or OPENAI_API_KEY as a secret instead (docs/backend.md#model-providers).
 [vars]
 # Address of your site, e.g. https://alice.github.io or https://alice.github.io/blog.
 # The agent reads its home page, and the "notes" in its termfolio.json, and
@@ -11,6 +13,8 @@ compatibility_date = "2026-01-01"
 SITE_URL = "https://example.github.io"
 # Your GitHub account: lets the agent look up your public repositories. Leave empty to switch that off.
 GITHUB_USER = ""
+# "gemini" (default), "anthropic" or "openai". Optional: it follows the key you set.
+# PROVIDER = "gemini"
 MODEL = "gemini-flash-lite-latest"
 
 # Questions per visitor IP per minute, counted across all instances of the Worker.

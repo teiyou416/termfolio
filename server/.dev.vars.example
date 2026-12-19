@@ -2,3 +2,6 @@
 # For local development copy this file to .dev.vars; lines added there
 # (for example SITE_URL=http://localhost:4100/examples/) override wrangler.toml.
 GEMINI_API_KEY=
+# Using Claude or an OpenAI-compatible API instead? Leave the line above empty and add
+# ANTHROPIC_API_KEY=... (or OPENAI_API_KEY=...) to .dev.vars and set PROVIDER and MODEL
+# in wrangler.toml. See docs/backend.md#model-providers.

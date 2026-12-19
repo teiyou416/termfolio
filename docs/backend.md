@@ -10,7 +10,7 @@ browser  <term-folio>                        widget/termfolio.js
 backend  Cloudflare Worker                   server/
    │  system prompt = rules + your home page + your notes (fetched from your site, cached)
    │  tools: read_page, github_repo
-model API (Gemini, or anything OpenAI-compatible)
+model API (Gemini, Claude, or anything OpenAI-compatible)
 ```
 
 Many questions are answered from the home page and the notes in a single model call. When a visitor asks for something the home page only links to, the model calls a tool, the backend runs it, and the model answers from the result:
@@ -54,11 +54,13 @@ Set in `wrangler.toml` under `[vars]` (or as environment variables when self-hos
 | `CONTEXT_URL` | `SITE_URL` | Address to answer from instead of the home page: another page, or a plain-text file you write |
 | `NOTES_URL` | `SITE_URL` + `termfolio.json` | Address of the JSON file with the `notes`, if it is not at the root of the site |
 | `ALLOWED_ORIGINS` | origin of `SITE_URL` | Origins that may call the endpoint, comma separated. Set it when the site answers on more than one, such as with and without `www` |
-| `PROVIDER` | from the keys present | `gemini` or `openai` |
+| `PROVIDER` | from the keys present | `gemini`, `anthropic` or `openai`. Without it: `GEMINI_API_KEY` means `gemini`, else `ANTHROPIC_API_KEY` means `anthropic`, else an OpenAI-style key or base URL means `openai` |
 | `GEMINI_API_KEY` | required for `gemini` | Secret |
+| `ANTHROPIC_API_KEY` | required for `anthropic` | Secret |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Address of the Anthropic API, for a proxy or gateway. No version path |
 | `OPENAI_API_KEY` | required for `openai` | Secret. May be empty when `OPENAI_BASE_URL` points at a server that needs none |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL of an OpenAI-compatible API |
-| `MODEL` | `gemini-flash-lite-latest` for `gemini` | Model name. Required for `openai` |
+| `MODEL` | `gemini-flash-lite-latest` for `gemini`, `claude-haiku-5-5` for `anthropic` | Model name. Required for `openai`. If you switch provider, change it too |
 | `MAX_INPUT_CHARS` | `500` | Longest question |
 | `MAX_MESSAGES` | `20` | Most turns of history accepted per request |
 | `MAX_OUTPUT_TOKENS` | `1024` | Output cap per answer |
@@ -76,7 +78,22 @@ Set in `wrangler.toml` under `[vars]` (or as environment variables when self-hos
 
 ## Model providers
 
-`gemini` talks to the Gemini API. `openai` talks to anything that implements the OpenAI Chat Completions API with streaming and tool calls: OpenAI, OpenRouter, DeepSeek, a local Ollama, and so on.
+`gemini` talks to the Gemini API. `anthropic` talks to the Claude Messages API. `openai` talks to anything that implements the OpenAI Chat Completions API with streaming and tool calls: OpenAI, OpenRouter, DeepSeek, a local Ollama, and so on.
+
+Claude:
+
+```toml
+# wrangler.toml
+[vars]
+PROVIDER = "anthropic"
+MODEL = "claude-haiku-5-5"
+```
+
+```sh
+npx wrangler secret put ANTHROPIC_API_KEY
+```
+
+Any OpenAI-compatible service:
 
 ```toml
 # wrangler.toml
@@ -92,7 +109,7 @@ npx wrangler secret put OPENAI_API_KEY
 
 Pick a small, fast model: a visitor is waiting, and the questions are easy. The model must support tool calls, or set `TOOLS = "none"`.
 
-Tested against real models: the `gemini` provider, and the `openai` provider through Gemini's OpenAI-compatible endpoint. Other OpenAI-compatible services are covered by unit tests only; please open an issue if one misbehaves.
+Tested against real models: the `gemini` provider, and the `openai` provider through Gemini's OpenAI-compatible endpoint. The `anthropic` provider and other OpenAI-compatible services are covered by unit tests only; please open an issue if one misbehaves.
 
 ## Self-hosting
 
@@ -100,7 +117,7 @@ The same backend runs under Node 24 or newer, with no build step and no runtime 
 
 ```sh
 cd server
-GEMINI_API_KEY=... SITE_URL=https://example.org npm start
+GEMINI_API_KEY=... SITE_URL=https://example.org npm start   # or ANTHROPIC_API_KEY, or OPENAI_API_KEY with PROVIDER=openai
 ```
 
 Two more settings apply here:
@@ -161,7 +178,7 @@ Because these limits are approximate on Workers, **set a budget or spending cap 
 
 ## Known limitations
 
-- **Gemini is not available in every region**, and a Worker runs wherever Cloudflare routes the visitor. Requests leaving from an unsupported region fail, and the widget shows its generic error. If that affects your visitors, use another provider or self-host.
+- **Gemini is not available in every region**, and a Worker runs wherever Cloudflare routes the visitor. Requests leaving from an unsupported region fail, and the widget shows its generic error. If that affects your visitors, use another provider (Claude and the OpenAI-compatible services have their own regional limits) or self-host.
 - **`workers.dev` is unreliable from mainland China.** Put the Worker on your own domain if those visitors matter to you.
 - **Conversation memory is the visible text only.** What a tool returned is not kept for the next question; the model calls the tool again (results are cached) if it needs it.
 

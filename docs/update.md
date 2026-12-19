@@ -21,7 +21,7 @@ level, plus your settings in `wrangler.toml`.
 
 - Work only in the backend repository and, for step 6, in the owner's site repository if they point you at it.
 - `wrangler.toml` holds the owner's settings. Never replace the file. Keep `name` and every value under `[vars]` as they are.
-- Do not read, print, create or change secrets (`GEMINI_API_KEY`, `LLM_API_KEY`, `.dev.vars`). They are stored with Cloudflare and are not affected by an update.
+- Do not read, print, create or change secrets (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `.dev.vars`). They are stored with Cloudflare and are not affected by an update.
 - Do not push or deploy until the owner has seen the summary in step 4 and agreed.
 - If a step fails, stop and report what failed. Do not work around it.
 
